@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { checkPassword, currentUser, endSession, hashPassword, startSession } from './auth.ts';
 import { insertWorks, type Db, type Param } from './db.ts';
+import { findImage } from './find-image.ts';
 
 class HttpError extends Error {
   status: number;
@@ -484,6 +485,12 @@ export function createApp(db: Db, distDir?: string) {
     else listId = await insert('INSERT INTO lists (user_id, title) VALUES ($1, $2)', me.id, text(req.body.title, 'nome da lista', 80));
     await run('UPDATE topics SET list_id = $1 WHERE id = $2', listId, topic.id);
     res.json({ listId });
+  });
+
+  /** Para quando colam o link de uma página no lugar do link da foto. */
+  app.get('/api/image-from-page', async (req, res) => {
+    await user(req);
+    res.json({ imageUrl: await findImage(text(req.query.url, 'link da foto', 1000)) });
   });
 
   app.use('/api', () => {

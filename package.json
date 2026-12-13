@@ -10,7 +10,7 @@
     "dev": "concurrently -k -n api,web \"node --env-file-if-exists=.env --watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env server/index.ts",
-    "test": "node --test server/app.test.ts",
+    "test": "node --test server/app.test.ts server/find-image.test.ts",
     "importar": "node --env-file-if-exists=.env server/import-estante.ts",
     "migrar": "node --env-file-if-exists=.env server/sqlite-to-postgres.ts"
   },

@@ -151,7 +151,8 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
           <label className="inline"><input type="checkbox" checked={showEpisodes} onChange={(e) => setShowEpisodes(e.target.checked)} />Mostrar os episódios na tela da obra</label>
         </fieldset>
         <label>Link da foto<input inputMode="url" placeholder="https://..." maxLength={1000} value={fields.imageUrl} onChange={set('imageUrl')} /></label>
-        <PhotoPreview src={fields.imageUrl.trim()} />
+        <PhotoPreview src={fields.imageUrl.trim()}
+          onFound={(page, image) => setFields((f) => (f.imageUrl.trim() === page ? { ...f, imageUrl: image } : f))} />
         <label>Sinopse<textarea rows={5} maxLength={4000} value={fields.synopsis} onChange={set('synopsis')} /></label>
         <label>Tags, separadas por vírgula<input placeholder="dublado, favorito" value={fields.tags} onChange={set('tags')} /></label>
 
