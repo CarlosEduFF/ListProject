@@ -160,6 +160,7 @@ label > input, label > select, label > textarea, .password input { font-weight: 
 .star[aria-pressed='true'] { color: #ffd27a; border-color: #ffd27a; }
 .star[aria-pressed='true'] path, .fav-button[aria-pressed='true'] path { fill: currentColor; }
 .fav-button[aria-pressed='true'] { color: var(--want); border-color: var(--want); }
+label.inline { display: flex; align-items: center; gap: .5rem; }
 label.inline input { width: auto; }
 .episodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: .4rem; }
 .episodes button { width: 100%; padding: .5rem 0; font-weight: 400; font-variant-numeric: tabular-nums; }
