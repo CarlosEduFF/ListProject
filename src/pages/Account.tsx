@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api.ts';
+import { BackButton } from '../components/BackButton.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { PasswordField } from '../components/PasswordField.tsx';
@@ -8,6 +10,7 @@ import type { User } from '../types.ts';
 interface Stats { lists: number; hasWord: boolean; total: number; done: number }
 
 export function Account({ user, onUser, onLogout }: { user: User; onUser: (u: User) => void; onLogout: () => void }) {
+  const navigate = useNavigate();
   const [stats, setStats] = useState<Stats | null>(null);
   const [email, setEmail] = useState(user.email);
   const [profile, setProfile] = useState({ error: '', ok: '' });
@@ -59,6 +62,7 @@ export function Account({ user, onUser, onLogout }: { user: User; onUser: (u: Us
   return (
     <main className="account">
       <header className="who">
+        <BackButton to="Minhas listas" onClick={() => navigate('/')} />
         <Avatar name={user.name} large />
         <div>
           <h1>{user.name}</h1>

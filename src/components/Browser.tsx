@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
+import { BackButton } from './BackButton.tsx';
 import { byParent, effectiveStatus, leaves } from '../tree.ts';
 import { STATUS_LABEL, type ListDetail, type Status, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
@@ -117,6 +118,8 @@ export function Browser({ list, reload }: Props) {
     body = (
       <article>
         <nav className="path" aria-label="Caminho">
+          <BackButton to={path.at(-2)?.title ?? topic?.name ?? list.title}
+            onClick={() => (path.length > 1 ? show(path.at(-2)!) : setParams({ topico: String(open.topicId) }))} />
           <button className="link" onClick={() => setParams({ topico: String(open.topicId) })}>{topic?.name}</button>
           {path.map((w) => (
             <button key={w.id} className="link" aria-current={w.id === open.id} onClick={() => show(w)}>{w.title}</button>

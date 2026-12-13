@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
+import { BackButton } from '../components/BackButton.tsx';
 import { Browser } from '../components/Browser.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { Menu } from '../components/Menu.tsx';
@@ -9,6 +10,8 @@ import type { ListDetail } from '../types.ts';
 export function List() {
   const { id } = useParams();
   const navigate = useNavigate();
+  // dentro de uma obra, a seta que vale é a do caminho
+  const inWork = useSearchParams()[0].has('obra');
   const [list, setList] = useState<ListDetail | null>(null);
   const [error, setError] = useState('');
   const [sharing, setSharing] = useState(false);
@@ -55,6 +58,7 @@ export function List() {
   return (
     <main>
       <div className="row title">
+        {!inWork && <BackButton to="Minhas listas" onClick={() => navigate('/')} />}
         <h1>{list.title}</h1>
         <button className="push" aria-expanded={sharing} onClick={share}><Icon name="link" />Compartilhar</button>
         <Menu label="Opções da lista" className="icon" button={<Icon name="more" />}>
