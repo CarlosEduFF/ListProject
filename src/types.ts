@@ -31,6 +31,6 @@ export interface ListDetail {
   works: Work[];
 }
 
-export interface ListSummary { id: number; title: string; shareToken: string | null; works: number }
+export interface ListSummary { id: number; title: string; shareToken: string | null; works: number; total: number; done: number; covers: string[] }
 
 export interface User { id: number; name: string; email: string }

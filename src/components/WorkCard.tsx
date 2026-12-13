@@ -1,6 +1,7 @@
 import { effectiveStatus, leaves, type Children } from '../tree.ts';
 import { STATUS_LABEL, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
+import { Icon } from './Icons.tsx';
 import { Segments } from './Segments.tsx';
 
 interface Props {
@@ -10,27 +11,37 @@ interface Props {
   onToggle?: (work: Work) => void;
 }
 
+/** Tags de idioma viram o selo curto embaixo do botão de visto. */
+const LANGUAGE: Record<string, string> = { Dublado: 'Dub', Legendado: 'Leg' };
+
 export function WorkCard({ work, tree, onOpen, onToggle }: Props) {
   const status = effectiveStatus(work, tree);
   const isSet = tree.has(work.id);
   const items = leaves(work, tree);
-  const label = status === 'done' ? '✓ Assistido' : STATUS_LABEL[status];
+  const done = status === 'done';
+  const others = work.tags.filter((t) => !LANGUAGE[t]).slice(0, 2);
   return (
-    <li className="card">
-      <button className="card-open" onClick={() => onOpen(work)}>
-        <Cover src={work.imageUrl} title={work.title} />
-        <strong>{work.title}</strong>
-        <small>{[work.year, isSet ? `${items.length} itens` : null].filter(Boolean).join(', ')}</small>
-      </button>
+    <li className={`card ${status}`}>
+      <div className="art">
+        <button className="card-open" onClick={() => onOpen(work)} aria-label={`Abrir ${work.title}`}>
+          <Cover src={work.imageUrl} title={work.title} />
+        </button>
+        <div className="badges">
+          {onToggle ? (
+            <button className="seen" aria-pressed={done} aria-label={`Assistido: ${work.title}`}
+              title={done ? 'Marcar como não assistido' : 'Marcar como assistido'} onClick={() => onToggle(work)}>
+              <Icon name="check" />
+            </button>
+          ) : (
+            done && <span className="seen" aria-pressed="true" title="Assistido"><Icon name="check" /></span>
+          )}
+          {work.tags.filter((t) => LANGUAGE[t]).map((t) => <span key={t} className="lang" title={t}>{LANGUAGE[t]}</span>)}
+        </div>
+        {(status === 'doing' || status === 'want') && <span className={`pill ${status}`}>{STATUS_LABEL[status]}</span>}
+      </div>
       {isSet && <Segments items={items} />}
-      {onToggle ? (
-        <button className={`mark ${status}`} aria-pressed={status === 'done'} onClick={() => onToggle(work)}>{label}</button>
-      ) : (
-        <span className={`mark ${status}`}>{label}</span>
-      )}
-      {work.tags.length > 0 && (
-        <p className="tags">{work.tags.slice(0, 3).map((t) => <span key={t}>{t}</span>)}</p>
-      )}
+      <strong onClick={() => onOpen(work)}>{work.title}</strong>
+      <small>{[work.year, isSet ? `${items.length} itens` : null, ...others].filter(Boolean).join(', ')}</small>
     </li>
   );
 }

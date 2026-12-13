@@ -4,6 +4,9 @@ import { api } from '../api.ts';
 import { byParent, effectiveStatus, leaves } from '../tree.ts';
 import { STATUS_LABEL, type ListDetail, type Status, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
+import { Icon } from './Icons.tsx';
+import { Menu } from './Menu.tsx';
+import { Progress } from './Progress.tsx';
 import { Segments } from './Segments.tsx';
 import { Synopsis } from './Synopsis.tsx';
 import { WorkCard } from './WorkCard.tsx';
@@ -15,7 +18,7 @@ interface Props {
   reload?: () => Promise<unknown>;
 }
 
-const statusOptions = Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>);
+const STATUSES = Object.entries(STATUS_LABEL) as [Status, string][];
 
 /** Tópicos, grade de obras e a tela de um conjunto. */
 export function Browser({ list, reload }: Props) {
@@ -24,20 +27,19 @@ export function Browser({ list, reload }: Props) {
   const [status, setStatus] = useState<Status | ''>('');
   const [tag, setTag] = useState('');
   const [form, setForm] = useState<{ work: Work | null; parent: Work | null } | null>(null);
-  const [newTopic, setNewTopic] = useState('');
+  const [newTopic, setNewTopic] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const tree = byParent(list.works);
   const open = list.works.find((w) => w.id === Number(params.get('obra')));
   const topic = list.topics.find((t) => t.id === (open?.topicId ?? Number(params.get('topico')))) ?? list.topics[0];
   const roots = (tree.get(null) ?? []).filter((w) => w.topicId === topic?.id);
+  const topicItems = roots.flatMap((w) => leaves(w, tree));
   const tags = [...new Set(list.works.filter((w) => w.topicId === topic?.id).flatMap((w) => w.tags))].sort();
-  const visible = roots.filter(
-    (w) =>
-      (!term || w.title.toLowerCase().includes(term.toLowerCase())) &&
-      (!status || effectiveStatus(w, tree) === status) &&
-      (!tag || w.tags.includes(tag)),
+  const matching = roots.filter(
+    (w) => (!term || w.title.toLowerCase().includes(term.toLowerCase())) && (!tag || w.tags.includes(tag)),
   );
+  const visible = status ? matching.filter((w) => effectiveStatus(w, tree) === status) : matching;
 
   async function act(request: () => Promise<unknown>) {
     setError('');
@@ -49,7 +51,10 @@ export function Browser({ list, reload }: Props) {
     }
   }
 
-  const show = (work: Work) => setParams({ obra: String(work.id) });
+  const show = (work: Work) => {
+    setParams({ obra: String(work.id) });
+    window.scrollTo(0, 0);
+  };
   const mark = (work: Work, next: Status) => act(() => api('POST', `/works/${work.id}/mark`, { status: next }));
   const toggle = reload && ((work: Work) => mark(work, effectiveStatus(work, tree) === 'done' ? 'none' : 'done'));
 
@@ -57,9 +62,14 @@ export function Browser({ list, reload }: Props) {
     e.preventDefault();
     act(async () => {
       const { id } = await api<{ id: number }>('POST', `/lists/${list.id}/topics`, { name: newTopic });
-      setNewTopic('');
+      setNewTopic(null);
       setParams({ topico: String(id) });
     });
+  }
+
+  function renameTopic() {
+    const name = topic && prompt('Novo nome do tópico', topic.name)?.trim();
+    if (name) act(() => api('PATCH', `/topics/${topic.id}`, { name }));
   }
 
   function removeTopic() {
@@ -101,11 +111,13 @@ export function Browser({ list, reload }: Props) {
           ))}
         </nav>
         <header className="work">
+          {open.imageUrl && <img className="backdrop" src={open.imageUrl} alt="" />}
           <Cover src={open.imageUrl} title={open.title} />
           <div>
             <h2>{open.title}</h2>
-            {open.year && <p className="muted">{open.year}</p>}
-            {open.tags.length > 0 && <p className="tags">{open.tags.map((t) => <span key={t}>{t}</span>)}</p>}
+            <p className="tags">
+              {[open.year, ...open.tags].filter(Boolean).map((t) => <span key={String(t)}>{t}</span>)}
+            </p>
             {children.length > 0 && (
               <div className="progress">
                 <Segments items={items} />
@@ -115,13 +127,11 @@ export function Browser({ list, reload }: Props) {
             <Synopsis key={open.id} text={open.synopsis} />
             {reload && (
               <div className="row">
-                <label className="inline">
-                  {children.length > 0 ? 'Marcar tudo como' : 'Marcar como'}
-                  <select value={effectiveStatus(open, tree)} onChange={(e) => mark(open, e.target.value as Status)}>
-                    {statusOptions}
-                  </select>
-                </label>
-                <button className="primary" onClick={() => setForm({ work: null, parent: open })}>Adicionar item dentro</button>
+                <select aria-label={children.length > 0 ? 'Marcar tudo como' : 'Marcar como'} value={effectiveStatus(open, tree)}
+                  onChange={(e) => mark(open, e.target.value as Status)}>
+                  {STATUSES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+                <button className="primary" onClick={() => setForm({ work: null, parent: open })}><Icon name="plus" />Adicionar item dentro</button>
                 <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
                 <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
               </div>
@@ -140,11 +150,10 @@ export function Browser({ list, reload }: Props) {
     body = (
       <>
         <div className="row filters">
-          <input type="search" aria-label="Buscar no tópico" placeholder="Buscar" value={term} onChange={(e) => setTerm(e.target.value)} />
-          <select aria-label="Filtrar por status" value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
-            <option value="">Todos os status</option>
-            {statusOptions}
-          </select>
+          <span className="search">
+            <Icon name="search" />
+            <input type="search" aria-label="Buscar no tópico" placeholder={`Buscar em ${topic.name}`} value={term} onChange={(e) => setTerm(e.target.value)} />
+          </span>
           {tags.length > 0 && (
             <select aria-label="Filtrar por tag" value={tag} onChange={(e) => setTag(e.target.value)}>
               <option value="">Todas as tags</option>
@@ -153,10 +162,25 @@ export function Browser({ list, reload }: Props) {
           )}
           {reload && (
             <>
-              <button className="primary push" onClick={() => setForm({ work: null, parent: null })}>Adicionar obra</button>
-              <button className="danger" onClick={removeTopic}>Excluir tópico</button>
+              <button className="primary push" onClick={() => setForm({ work: null, parent: null })}><Icon name="plus" />Adicionar obra</button>
+              <Menu label="Opções do tópico" className="icon" button={<Icon name="more" />}>
+                <button onClick={renameTopic}>Renomear tópico</button>
+                <button className="danger" onClick={removeTopic}>Excluir tópico</button>
+              </Menu>
             </>
           )}
+        </div>
+        <div className="row between">
+          <div className="chips" role="group" aria-label="Filtrar por status">
+            <button aria-pressed={!status} onClick={() => setStatus('')}>Tudo <b>{matching.length}</b></button>
+            {STATUSES.map(([k, v]) => {
+              const count = matching.filter((w) => effectiveStatus(w, tree) === k).length;
+              return count > 0 || status === k ? (
+                <button key={k} aria-pressed={status === k} onClick={() => setStatus(status === k ? '' : k)}>{v} <b>{count}</b></button>
+              ) : null;
+            })}
+          </div>
+          <Progress done={topicItems.filter((w) => w.status === 'done').length} total={topicItems.length} />
         </div>
         {visible.length > 0 ? grid(visible) : (
           <p className="empty">
@@ -179,12 +203,15 @@ export function Browser({ list, reload }: Props) {
         {list.topics.map((t) => (
           <button key={t.id} aria-current={t.id === topic?.id} onClick={() => setParams({ topico: String(t.id) })}>{t.name}</button>
         ))}
-        {reload && (
+        {reload && (newTopic === null ? (
+          <button className="add-topic" onClick={() => setNewTopic('')}><Icon name="plus" size={16} />Tópico</button>
+        ) : (
           <form onSubmit={addTopic}>
-            <input required maxLength={60} aria-label="Nome do novo tópico" placeholder="Novo tópico" value={newTopic} onChange={(e) => setNewTopic(e.target.value)} />
-            <button>Criar</button>
+            <input required autoFocus maxLength={60} aria-label="Nome do novo tópico" placeholder="Nome do tópico" value={newTopic}
+              onChange={(e) => setNewTopic(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setNewTopic(null)} />
+            <button className="primary">Criar</button>
           </form>
-        )}
+        ))}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {body}

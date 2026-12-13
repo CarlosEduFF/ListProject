@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { Browser } from '../components/Browser.tsx';
+import { Icon } from '../components/Icons.tsx';
+import { Menu } from '../components/Menu.tsx';
 import type { ListDetail } from '../types.ts';
 
 export function List() {
@@ -9,6 +11,7 @@ export function List() {
   const navigate = useNavigate();
   const [list, setList] = useState<ListDetail | null>(null);
   const [error, setError] = useState('');
+  const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const reload = useCallback(
@@ -19,10 +22,15 @@ export function List() {
     reload();
   }, [reload]);
 
-  if (!list) return <main>{error ? <p className="error" role="alert">{error}</p> : <p>Carregando...</p>}</main>;
+  if (!list) return <main>{error ? <p className="error" role="alert">{error}</p> : <p className="muted">Carregando...</p>}</main>;
 
   const link = list.shareToken && `${location.origin}/c/${list.shareToken}`;
   const act = (request: Promise<unknown>) => request.then(reload).catch((e) => setError(e.message));
+
+  function share() {
+    setSharing(!sharing);
+    if (!link) act(api('POST', `/lists/${list!.id}/share`));
+  }
 
   function rename() {
     const title = prompt('Novo nome da lista', list!.title)?.trim();
@@ -38,16 +46,18 @@ export function List() {
     <main>
       <div className="row title">
         <h1>{list.title}</h1>
-        <button className="push" onClick={rename}>Renomear</button>
-        {!link && <button onClick={() => act(api('POST', `/lists/${list.id}/share`))}>Compartilhar</button>}
-        <button className="danger" onClick={remove}>Excluir lista</button>
+        <button className="push" aria-expanded={sharing} onClick={share}><Icon name="link" />Compartilhar</button>
+        <Menu label="Opções da lista" className="icon" button={<Icon name="more" />}>
+          <button onClick={rename}>Renomear lista</button>
+          <button className="danger" onClick={remove}>Excluir lista</button>
+        </Menu>
       </div>
-      {link && (
+      {sharing && link && (
         <div className="row share">
           <span>Quem tiver o link vê esta lista:</span>
           <input readOnly aria-label="Link de compartilhamento" value={link} onFocus={(e) => e.target.select()} />
-          <button onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>{copied ? 'Link copiado' : 'Copiar link'}</button>
-          <button onClick={() => { setCopied(false); act(api('DELETE', `/lists/${list.id}/share`)); }}>Parar de compartilhar</button>
+          <button className="primary" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true))}>{copied ? 'Link copiado' : 'Copiar link'}</button>
+          <button onClick={() => { setCopied(false); setSharing(false); act(api('DELETE', `/lists/${list.id}/share`)); }}>Parar de compartilhar</button>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}

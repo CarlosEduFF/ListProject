@@ -156,8 +156,16 @@ export function createApp(db: Db, distDir?: string) {
     const me = await user(req);
     res.json(await all(
       `SELECT l.id, l.title, l.share_token AS "shareToken",
-              (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works
-       FROM lists l WHERE l.user_id = $1 ORDER BY l.id`, me.id));
+              (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
+              s.total, s.done,
+              ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
+                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.id LIMIT 6) AS covers
+       FROM lists l
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*)::int AS total, (COUNT(*) FILTER (WHERE w.status = 'done'))::int AS done
+         FROM works w JOIN topics t ON t.id = w.topic_id
+         WHERE t.list_id = l.id AND NOT EXISTS (SELECT 1 FROM works c WHERE c.parent_id = w.id)) s
+       WHERE l.user_id = $1 ORDER BY l.id`, me.id));
   });
 
   app.post('/api/lists', async (req, res) => {
