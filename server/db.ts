@@ -128,7 +128,7 @@ export interface NewWork {
 
 /** Grava muitas obras num comando só (importar e copiar listas sem uma ida ao banco por item). */
 export async function insertWorks(q: Queryable, works: NewWork[]) {
-  if (!works.length) return;
+  if (!works.length) return new Map<number, number>();
   // ids reservados na ordem recebida: a ordem da lista se mantém e os pais já são conhecidos
   const rows = await q.query<{ id: number }>(
     "SELECT nextval(pg_get_serial_sequence('works', 'id'))::int AS id FROM generate_series(1, $1::int)", [works.length]);
@@ -159,4 +159,5 @@ export async function insertWorks(q: Queryable, works: NewWork[]) {
        image_url text, synopsis text, status text, tags text,
        ep_first int, ep_last int, ep_seen text, show_eps boolean, fav boolean)`,
     [JSON.stringify(records)]);
+  return ids;
 }

@@ -89,6 +89,15 @@ export function Browser({ list, reload }: Props) {
     act(() => api('DELETE', `/topics/${topic.id}`));
   }
 
+  /** Cria a cópia e já abre a edição dela, para trocar o que for diferente (ex.: a tag de áudio). */
+  function copyWork(work: Work, parent: Work | null) {
+    act(async () => {
+      const { id } = await api<{ id: number }>('POST', `/works/${work.id}/duplicate`);
+      setParams({ obra: String(id) });
+      setForm({ work: { ...work, id, status: 'none', epSeen: [], fav: false }, parent });
+    });
+  }
+
   function removeWork(work: Work) {
     const inside = tree.has(work.id) ? ' e tudo o que está dentro' : '';
     if (!confirm(`Excluir "${work.title}"${inside}?`)) return;
@@ -156,6 +165,7 @@ export function Browser({ list, reload }: Props) {
                 )}
                 <button className="primary" onClick={() => setForm({ work: null, parent: open })}><Icon name="plus" />Adicionar item dentro</button>
                 <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
+                <button onClick={() => copyWork(open, path.at(-2) ?? null)}>Copiar</button>
                 <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
               </div>
             )}

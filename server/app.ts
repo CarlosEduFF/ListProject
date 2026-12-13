@@ -408,6 +408,25 @@ export function createApp(db: Db, distDir?: string) {
     res.status(204).end();
   });
 
+  /** Copia a obra, com o que está dentro, para o mesmo lugar e sem marcações. */
+  app.post('/api/works/:id/duplicate', async (req, res) => {
+    const work = await ownWork(req, req.params.id);
+    const listId = (await one<{ list_id: number }>('SELECT list_id FROM topics WHERE id = $1', work.topic_id))!.list_id;
+    const { works } = await listContent(listId);
+    const inside = new Set([work.id]); // pais vêm antes dos filhos: a ordem é a de criação
+    for (const w of works) if (w.parentId !== null && inside.has(w.parentId)) inside.add(w.id);
+    const source = works.filter((w) => inside.has(w.id));
+    const id = await db.tx(async (q) => {
+      const ids = await insertWorks(q, source.map((w) => ({
+        ...w, key: w.id, parentKey: w.id === work.id ? null : w.parentId, status: 'none', epSeen: [], fav: false,
+      })));
+      const copy = ids.get(work.id)!;
+      await q.query('UPDATE works SET parent_id = $1 WHERE id = $2', [source.find((w) => w.id === work.id)!.parentId, copy]);
+      return copy;
+    });
+    res.status(201).json({ id });
+  });
+
   app.delete('/api/works/:id', async (req, res) => {
     const work = await ownWork(req, req.params.id);
     await run('DELETE FROM works WHERE id = $1', work.id);

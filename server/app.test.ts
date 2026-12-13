@@ -135,3 +135,22 @@ test('conta, conjuntos, marcação, compartilhamento e isolamento', async () => 
   await ana('DELETE', `/works/${naruto}`);
   assert.equal((await ana('GET', `/lists/${list}`)).body.works.length, 0);
 });
+
+test('copiar uma obra leva o que está dentro, sem as marcações', async () => {
+  const dani = client();
+  await dani('POST', '/auth/register', { name: 'Dani', email: 'dani@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  const list = (await dani('POST', '/lists', { title: 'Animes' })).body.id;
+  const topic = (await dani('POST', `/lists/${list}/topics`, { name: 'Shonen' })).body.id;
+  const set = (await dani('POST', `/topics/${topic}/works`, { title: 'One Piece' })).body.id;
+  const film = (await dani('POST', `/topics/${topic}/works`, { title: 'Filme 7', parentId: set, section: 'Filmes', tags: ['Legendado'] })).body.id;
+  await dani('POST', `/topics/${topic}/works`, { title: 'Parte 1', parentId: film });
+  await dani('POST', `/works/${film}/mark`, { status: 'done' });
+
+  const copy = (await dani('POST', `/works/${film}/duplicate`)).body.id;
+  const { works } = (await dani('GET', `/lists/${list}`)).body;
+  const made = works.find((w: { id: number }) => w.id === copy);
+  assert.equal(works.length, 5);
+  assert.deepEqual([made.title, made.parentId, made.section, made.status, made.tags], ['Filme 7', set, 'Filmes', 'none', ['Legendado']]);
+  assert.equal(works.filter((w: { parentId: number }) => w.parentId === copy).length, 1);
+  assert.equal((await client()('POST', `/works/${film}/duplicate`)).status, 401);
+});
