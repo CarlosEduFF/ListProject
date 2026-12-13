@@ -151,6 +151,15 @@ label > input, label > select, label > textarea, .password input { font-weight: 
 .badges { position: absolute; top: .5rem; right: .5rem; display: grid; justify-items: center; gap: .3rem; }
 .seen { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; border: 2px solid rgb(255 255 255 / .85); background: rgb(10 14 28 / .65); color: rgb(255 255 255 / .55); }
 .seen[aria-pressed='true'] { background: #10996c; border-color: #fff; color: #fff; }
+.star { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; border: 2px solid rgb(255 255 255 / .85); background: rgb(10 14 28 / .65); color: rgb(255 255 255 / .75); }
+.star[aria-pressed='true'] { color: #ffd27a; border-color: #ffd27a; }
+.star[aria-pressed='true'] path, .fav-button[aria-pressed='true'] path { fill: currentColor; }
+.fav-button[aria-pressed='true'] { color: var(--want); border-color: var(--want); }
+label.inline input { width: auto; }
+.episodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: .4rem; }
+.episodes button { width: 100%; padding: .5rem 0; font-weight: 400; font-variant-numeric: tabular-nums; }
+.episodes button[aria-pressed='true'] { background: var(--done); border-color: var(--done); color: var(--bg); font-weight: 700; }
+.episodes button:disabled { opacity: 1; cursor: default; }
 .lang { padding: .05rem .45rem; border-radius: 99px; background: rgb(10 14 28 / .8); color: #fff; font-size: .75rem; font-weight: 700; }
 .pill { position: absolute; left: .5rem; bottom: .5rem; padding: .1rem .6rem; border-radius: 99px; font-size: .8rem; font-weight: 700; color: #fff; background: #2846c8; pointer-events: none; }
 .pill.want { background: #8a5800; }

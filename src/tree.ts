@@ -20,3 +20,10 @@ export function effectiveStatus(work: Work, children: Children): Status {
   if (items.some((w) => w.status === 'done' || w.status === 'doing')) return 'doing';
   return items.some((w) => w.status === 'want') ? 'want' : 'none';
 }
+
+/** Episódios vistos: obra assistida vale por todos. */
+export function seenEpisodes(work: Work): Set<number> {
+  if (work.epFirst === null || work.epLast === null) return new Set();
+  if (work.status !== 'done') return new Set(work.epSeen);
+  return new Set(Array.from({ length: work.epLast - work.epFirst + 1 }, (_, i) => work.epFirst! + i));
+}

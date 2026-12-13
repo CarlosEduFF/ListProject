@@ -4,6 +4,7 @@ import { api } from '../api.ts';
 import { byParent, effectiveStatus, leaves } from '../tree.ts';
 import { STATUS_LABEL, type ListDetail, type Status, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
+import { Episodes } from './Episodes.tsx';
 import { Icon } from './Icons.tsx';
 import { Menu } from './Menu.tsx';
 import { Progress } from './Progress.tsx';
@@ -29,6 +30,7 @@ export function Browser({ list, reload }: Props) {
   const [form, setForm] = useState<{ work: Work | null; parent: Work | null } | null>(null);
   const [newTopic, setNewTopic] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [onlyFav, setOnlyFav] = useState(false);
 
   const tree = byParent(list.works);
   const open = list.works.find((w) => w.id === Number(params.get('obra')));
@@ -39,7 +41,10 @@ export function Browser({ list, reload }: Props) {
   const matching = roots.filter(
     (w) => (!term || w.title.toLowerCase().includes(term.toLowerCase())) && (!tag || w.tags.includes(tag)),
   );
-  const visible = status ? matching.filter((w) => effectiveStatus(w, tree) === status) : matching;
+  // um conjunto aparece nos favoritos se ele ou algo dentro dele for favorito
+  const hasFav = (w: Work): boolean => w.fav || (tree.get(w.id)?.some(hasFav) ?? false);
+  const favorites = matching.filter(hasFav);
+  const visible = (onlyFav ? favorites : matching).filter((w) => !status || effectiveStatus(w, tree) === status);
 
   async function act(request: () => Promise<unknown>) {
     setError('');
@@ -57,6 +62,8 @@ export function Browser({ list, reload }: Props) {
   };
   const mark = (work: Work, next: Status) => act(() => api('POST', `/works/${work.id}/mark`, { status: next }));
   const toggle = reload && ((work: Work) => mark(work, effectiveStatus(work, tree) === 'done' ? 'none' : 'done'));
+
+  const favorite = reload && ((work: Work) => act(() => api('PATCH', `/works/${work.id}`, { fav: !work.fav })));
 
   function addTopic(e: FormEvent) {
     e.preventDefault();
@@ -87,7 +94,7 @@ export function Browser({ list, reload }: Props) {
 
   const grid = (works: Work[]) => (
     <ul className="grid">
-      {works.map((w) => <WorkCard key={w.id} work={w} tree={tree} onOpen={show} onToggle={toggle} />)}
+      {works.map((w) => <WorkCard key={w.id} work={w} tree={tree} onOpen={show} onToggle={toggle} onFav={favorite} />)}
     </ul>
   );
 
@@ -102,6 +109,8 @@ export function Browser({ list, reload }: Props) {
     const children = tree.get(open.id) ?? [];
     const sections = [...new Set(children.map((c) => c.section))];
     const items = leaves(open, tree);
+    const withEpisodes = [open, ...items].filter((w) => w.epFirst !== null);
+    const showing = withEpisodes.some((w) => w.showEps);
     body = (
       <article>
         <nav className="path" aria-label="Caminho">
@@ -131,6 +140,14 @@ export function Browser({ list, reload }: Props) {
                   onChange={(e) => mark(open, e.target.value as Status)}>
                   {STATUSES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
+                <button aria-pressed={open.fav} className="fav-button" onClick={() => favorite?.(open)}>
+                  <Icon name="star" />{open.fav ? 'Favorito' : 'Favoritar'}
+                </button>
+                {withEpisodes.length > 0 && (
+                  <button onClick={() => act(() => api('POST', `/works/${open.id}/show-episodes`, { show: !showing }))}>
+                    {showing ? 'Ocultar episódios' : 'Mostrar episódios'}
+                  </button>
+                )}
                 <button className="primary" onClick={() => setForm({ work: null, parent: open })}><Icon name="plus" />Adicionar item dentro</button>
                 <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
                 <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
@@ -138,6 +155,7 @@ export function Browser({ list, reload }: Props) {
             )}
           </div>
         </header>
+        {open.showEps && <Episodes key={open.id} work={open} reload={reload} onError={setError} />}
         {sections.map((s) => (
           <section key={s}>
             <h3>{s || 'Itens'}</h3>
@@ -171,8 +189,9 @@ export function Browser({ list, reload }: Props) {
           )}
         </div>
         <div className="row between">
-          <div className="chips" role="group" aria-label="Filtrar por status">
+          <div className="chips" role="group" aria-label="Filtrar">
             <button aria-pressed={!status} onClick={() => setStatus('')}>Tudo <b>{matching.length}</b></button>
+            <button aria-pressed={onlyFav} onClick={() => setOnlyFav(!onlyFav)}><Icon name="star" size={14} />Favoritos <b>{favorites.length}</b></button>
             {STATUSES.map(([k, v]) => {
               const count = matching.filter((w) => effectiveStatus(w, tree) === k).length;
               return count > 0 || status === k ? (

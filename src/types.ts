@@ -18,6 +18,11 @@ export interface Work {
   synopsis: string;
   status: Status;
   tags: string[];
+  fav: boolean;
+  epFirst: number | null;
+  epLast: number | null;
+  epSeen: number[];
+  showEps: boolean;
 }
 
 export interface Topic { id: number; name: string }

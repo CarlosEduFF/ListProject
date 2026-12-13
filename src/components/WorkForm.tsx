@@ -26,7 +26,10 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
     synopsis: work?.synopsis ?? '',
     status: (work?.status ?? 'none') as Status,
     tags: work?.tags.join(', ') ?? '',
+    epFirst: work?.epFirst?.toString() ?? '',
+    epLast: work?.epLast?.toString() ?? '',
   });
+  const [showEpisodes, setShowEpisodes] = useState(work?.showEps ?? true);
   const [query, setQuery] = useState('');
   const [lang, setLang] = useState<'pt' | 'en'>('pt');
   const [results, setResults] = useState<WikiResult[] | null>(null);
@@ -68,7 +71,7 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
   async function save(e: FormEvent) {
     e.preventDefault();
     setError('');
-    const body = { ...fields, year: fields.year || null, tags: fields.tags.split(',') };
+    const body = { ...fields, year: fields.year || null, epFirst: fields.epFirst || null, epLast: fields.epLast || null, showEpisodes, tags: fields.tags.split(',') };
     try {
       if (work) await api('PATCH', `/works/${work.id}`, body);
       else await api('POST', `/topics/${topicId}/works`, { ...body, parentId: parent?.id ?? null });
@@ -138,6 +141,14 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
             </datalist>
           </label>
         )}
+        <fieldset>
+          <legend>Episódios</legend>
+          <div className="row">
+            <label>Do episódio<input type="number" min={1} max={100000} placeholder="1" value={fields.epFirst} onChange={set('epFirst')} /></label>
+            <label>Até o<input type="number" min={1} max={100000} placeholder="12" value={fields.epLast} onChange={set('epLast')} /></label>
+          </div>
+          <label className="inline"><input type="checkbox" checked={showEpisodes} onChange={(e) => setShowEpisodes(e.target.checked)} />Mostrar os episódios na tela da obra</label>
+        </fieldset>
         <label>Link da foto<input inputMode="url" placeholder="https://..." maxLength={1000} value={fields.imageUrl} onChange={set('imageUrl')} /></label>
         <label>Sinopse<textarea rows={5} maxLength={4000} value={fields.synopsis} onChange={set('synopsis')} /></label>
         <label>Tags, separadas por vírgula<input placeholder="dublado, favorito" value={fields.tags} onChange={set('tags')} /></label>

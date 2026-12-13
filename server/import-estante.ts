@@ -22,7 +22,7 @@ export interface Backup { overrides?: Record<string, Override>; custom?: Item[] 
 export interface Library { items: Item[]; entryCovers: Record<string, string>; itemCovers: Record<string, string> }
 
 type Status = 'done' | 'doing' | 'want' | 'none';
-interface Node { title: string; section?: string; year?: number | null; image?: string; summary?: string; status?: Status; tags?: string[]; children?: Node[] }
+interface Node { title: string; section?: string; year?: number | null; image?: string; summary?: string; status?: Status; tags?: string[]; fav?: boolean; epFirst?: number; epLast?: number; children?: Node[] }
 
 const TOPICS: [string, string][] = [
   ['anime', 'Animes'], ['filmes', 'Filmes & Séries'], ['disney', 'Disney'], ['marvel', 'Marvel'],
@@ -52,10 +52,17 @@ function buildNodes(library: Library, backup: Backup) {
   });
   type Merged = (typeof items)[number];
 
+  const episodeRange = (it: Merged): [number, number] | null => {
+    const m = /Ep\.?\s*:?\s*(\d+)\s*(?:a|à|á|-|–|ao?)\s*(\d+)/i.exec([it.detail, ...(it.entries ?? []).map((e) => e.text)].join(' '));
+    if (!m) return null;
+    const [first, last] = [Number(m[1]), Number(m[2])];
+    return first >= 1 && last >= first && last - first < 3000 ? [first, last] : null;
+  };
+
   const itemStatus = (it: Merged): Status => {
-    const range = /Ep\.?\s*:?\s*(\d+)\s*(?:a|à|á|-|–|ao?)\s*(\d+)/i.exec([it.detail, ...(it.entries ?? []).map((e) => e.text)].join(' '));
+    const range = episodeRange(it);
     if (it.o.eps && range) {
-      const total = Number(range[2]) - Number(range[1]) + 1;
+      const total = range[1] - range[0] + 1;
       if (it.o.eps.length >= total) return 'done';
       if (it.o.eps.length > 0) return 'doing';
       return 'none';
@@ -68,7 +75,6 @@ function buildNodes(library: Library, backup: Backup) {
     const tags: string[] = [];
     if (it.category === 'anime') tags.push(it.dub ? 'Dublado' : 'Legendado');
     if (it.category === 'marvel' && it.group) tags.push(it.group.split(/ \(|:/)[0].slice(0, 30));
-    if (it.o.fav) tags.push('favorito');
     if (it.o.rating) tags.push(`nota ${it.o.rating}`);
     return tags;
   };
@@ -78,10 +84,11 @@ function buildNodes(library: Library, backup: Backup) {
     const base: Node = {
       title: it.title, year: it.year, image: it.image,
       summary: [it.summary, it.o.note && `Minha nota: ${it.o.note}`].filter(Boolean).join('\n\n'),
-      status: itemStatus(it), tags: extraTags(it),
+      status: itemStatus(it), tags: extraTags(it), fav: !!it.o.fav,
     };
+    const range = episodeRange(it);
     const entries = it.entries ?? [];
-    if (entries.length < 2) return base;
+    if (entries.length < 2) return range ? { ...base, epFirst: range[0], epLast: range[1] } : base;
     return {
       ...base,
       children: entries.map((e) => ({
@@ -139,6 +146,7 @@ export async function importLibrary(db: Db, userId: number, library: Library, ba
       works.push({
         key, parentKey, topicId, section: n.section ?? '', title: n.title.slice(0, 200), year: n.year ?? null, imageUrl: image,
         synopsis: (n.summary ?? '').slice(0, 4000), status: n.status ?? 'none', tags: n.tags ?? [],
+        fav: n.fav, epFirst: n.epFirst, epLast: n.epLast,
       });
       for (const child of n.children ?? []) add(topicId, key, child);
     };

@@ -4,7 +4,7 @@
  */
 import { mkdirSync } from 'node:fs';
 
-export type Param = string | number | null;
+export type Param = string | number | boolean | null;
 
 export interface Queryable {
   query<T = Record<string, unknown>>(sql: string, params?: Param[]): Promise<T[]>;
@@ -56,6 +56,12 @@ const SCHEMA = `
     status TEXT NOT NULL DEFAULT 'none' CHECK (status IN ('done','doing','want','none')),
     tags TEXT NOT NULL DEFAULT '[]'
   );
+  -- episódios: faixa (ex.: 221 a 500), os vistos um a um e se a grade aparece
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS ep_first INTEGER;
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS ep_last INTEGER;
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS ep_seen TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS show_eps BOOLEAN NOT NULL DEFAULT TRUE;
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS fav BOOLEAN NOT NULL DEFAULT FALSE;
   CREATE INDEX IF NOT EXISTS lists_user ON lists(user_id);
   CREATE INDEX IF NOT EXISTS topics_list ON topics(list_id);
   CREATE INDEX IF NOT EXISTS works_topic ON works(topic_id);
@@ -113,6 +119,11 @@ export interface NewWork {
   synopsis: string;
   status: string;
   tags: string[];
+  epFirst?: number | null;
+  epLast?: number | null;
+  epSeen?: number[];
+  showEps?: boolean;
+  fav?: boolean;
 }
 
 /** Grava muitas obras num comando só (importar e copiar listas sem uma ida ao banco por item). */
@@ -134,11 +145,18 @@ export async function insertWorks(q: Queryable, works: NewWork[]) {
     synopsis: w.synopsis,
     status: w.status,
     tags: JSON.stringify(w.tags),
+    ep_first: w.epFirst ?? null,
+    ep_last: w.epLast ?? null,
+    ep_seen: JSON.stringify(w.epSeen ?? []),
+    show_eps: w.showEps ?? true,
+    fav: w.fav ?? false,
   }));
   await q.query(
-    `INSERT INTO works (id, topic_id, parent_id, section, title, year, image_url, synopsis, status, tags)
+    `INSERT INTO works (id, topic_id, parent_id, section, title, year, image_url, synopsis, status, tags,
+                        ep_first, ep_last, ep_seen, show_eps, fav)
      SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(
        id int, topic_id int, parent_id int, section text, title text, year int,
-       image_url text, synopsis text, status text, tags text)`,
+       image_url text, synopsis text, status text, tags text,
+       ep_first int, ep_last int, ep_seen text, show_eps boolean, fav boolean)`,
     [JSON.stringify(records)]);
 }

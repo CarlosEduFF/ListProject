@@ -49,7 +49,7 @@ function text(value: unknown, field: string, max: number, required = true) {
 
 /** Valida os campos de uma obra; devolve só os que vieram no corpo. */
 function workFields(body: Record<string, unknown>) {
-  const out: Record<string, string | number | null> = {};
+  const out: Record<string, string | number | boolean | null> = {};
   if ('title' in body) out.title = text(body.title, 'título', 200);
   if ('section' in body) out.section = text(body.section, 'grupo', 60, false);
   if ('synopsis' in body) out.synopsis = text(body.synopsis, 'sinopse', 4000, false);
@@ -63,6 +63,20 @@ function workFields(body: Record<string, unknown>) {
     if (year !== null && (!Number.isInteger(year) || year < 1000 || year > 2200)) throw new HttpError(400, 'Ano inválido.');
     out.year = year;
   }
+  for (const [key, column] of [['epFirst', 'ep_first'], ['epLast', 'ep_last']] as const) {
+    if (!(key in body)) continue;
+    const n = body[key] === null || body[key] === '' ? null : Number(body[key]);
+    if (n !== null && (!Number.isInteger(n) || n < 1 || n > 100000)) throw new HttpError(400, 'Número de episódio inválido.');
+    out[column] = n;
+  }
+  const first = out.ep_first;
+  const last = out.ep_last;
+  if (('ep_first' in out || 'ep_last' in out) && (typeof first === 'number') !== (typeof last === 'number'))
+    throw new HttpError(400, 'Preencha o primeiro e o último episódio, ou deixe os dois vazios.');
+  if (typeof first === 'number' && typeof last === 'number' && (last < first || last - first >= 3000))
+    throw new HttpError(400, 'A faixa de episódios precisa ir do menor para o maior, com até 3000 episódios.');
+  if ('fav' in body) out.fav = body.fav === true;
+  if ('showEpisodes' in body) out.show_eps = body.showEpisodes === true;
   if ('status' in body) {
     if (!STATUSES.includes(body.status as string)) throw new HttpError(400, 'Status inválido.');
     out.status = body.status as string;
@@ -118,11 +132,13 @@ export function createApp(db: Db, distDir?: string) {
     const rows = await all<{
       id: number; topicId: number; parentId: number | null; section: string; title: string; year: number | null;
       imageUrl: string; synopsis: string; status: string; tags: string;
+      epFirst: number | null; epLast: number | null; epSeen: string; showEps: boolean; fav: boolean;
     }>(
       `SELECT w.id, w.topic_id AS "topicId", w.parent_id AS "parentId", w.section, w.title, w.year,
-              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags
+              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags, w.fav,
+              w.ep_first AS "epFirst", w.ep_last AS "epLast", w.ep_seen AS "epSeen", w.show_eps AS "showEps"
        FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = $1 ORDER BY w.id`, listId);
-    return { topics, works: rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[] })) };
+    return { topics, works: rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[], epSeen: JSON.parse(w.epSeen) as number[] })) };
   }
 
   /* ---------- conta ---------- */
@@ -345,6 +361,7 @@ export function createApp(db: Db, distDir?: string) {
     const work = await ownWork(req, req.params.id);
     const fields = workFields(req.body);
     const cols = Object.keys(fields); // nomes vêm de workFields, nunca do cliente
+    if ('status' in fields && fields.status !== 'doing') await run("UPDATE works SET ep_seen = '[]' WHERE id = $1", work.id);
     if (cols.length)
       await run(`UPDATE works SET ${cols.map((c, i) => `${c} = $${i + 1}`).join()} WHERE id = $${cols.length + 1}`, ...Object.values(fields), work.id);
     res.status(204).end();
@@ -356,7 +373,38 @@ export function createApp(db: Db, distDir?: string) {
     const { status } = workFields({ status: req.body.status });
     await run(
       `WITH RECURSIVE tree(id) AS (SELECT $1::int UNION ALL SELECT w.id FROM works w JOIN tree ON w.parent_id = tree.id)
-       UPDATE works SET status = $2 WHERE id IN (SELECT id FROM tree)`, work.id, status);
+       UPDATE works SET status = $2, ep_seen = CASE WHEN $2 = 'doing' THEN ep_seen ELSE '[]' END WHERE id IN (SELECT id FROM tree)`, work.id, status);
+    res.status(204).end();
+  });
+
+  app.post('/api/works/:id/episode', async (req, res) => {
+    const work = await ownWork(req, req.params.id);
+    const n = Number(req.body.n);
+    await db.tx(async (q) => {
+      // trava a linha: cliques seguidos não podem se sobrescrever
+      const [w] = await q.query<{ ep_first: number | null; ep_last: number | null; ep_seen: string; status: string }>(
+        'SELECT ep_first, ep_last, ep_seen, status FROM works WHERE id = $1 FOR UPDATE', [work.id]);
+      if (w.ep_first === null || w.ep_last === null || !Number.isInteger(n) || n < w.ep_first || n > w.ep_last)
+        throw new HttpError(400, 'Esse episódio não existe nesta obra.');
+      const total = w.ep_last - w.ep_first + 1;
+      const seen = new Set<number>(
+        w.status === 'done' ? Array.from({ length: total }, (_, i) => w.ep_first! + i) : (JSON.parse(w.ep_seen) as number[]));
+      if (req.body.seen === true) seen.add(n);
+      else seen.delete(n);
+      const inRange = [...seen].filter((e) => e >= w.ep_first! && e <= w.ep_last!).sort((a, b) => a - b);
+      const status = inRange.length === total ? 'done' : inRange.length ? 'doing' : w.status === 'want' ? 'want' : 'none';
+      await q.query('UPDATE works SET ep_seen = $1, status = $2 WHERE id = $3',
+        [JSON.stringify(status === 'done' ? [] : inRange), status, work.id]);
+    });
+    res.status(204).end();
+  });
+
+  /** Mostra ou esconde os episódios da obra e de tudo o que está dentro dela. */
+  app.post('/api/works/:id/show-episodes', async (req, res) => {
+    const work = await ownWork(req, req.params.id);
+    await run(
+      `WITH RECURSIVE tree(id) AS (SELECT $1::int UNION ALL SELECT w.id FROM works w JOIN tree ON w.parent_id = tree.id)
+       UPDATE works SET show_eps = $2::boolean WHERE id IN (SELECT id FROM tree)`, work.id, req.body.show === true);
     res.status(204).end();
   });
 
@@ -380,22 +428,26 @@ export function createApp(db: Db, distDir?: string) {
     res.json({ ...list, shareToken: null, ...(await listContent(list.id)) });
   });
 
-  // A cópia leva as obras e zera o status: quem copia começa sem nada marcado.
-  app.post('/api/shared/:token/copy', async (req, res) => {
-    const me = await user(req);
-    const source = await shared(req.params.token);
-    const { topics, works } = await listContent(source.id);
-    const id = await db.tx(async (q) => {
+  async function copyList(userId: number, sourceId: number, title: string, keepProgress: boolean) {
+    const { topics, works } = await listContent(sourceId);
+    return db.tx(async (q) => {
       const newId = async (sql: string, args: Param[]) => (await q.query<{ id: number }>(sql + ' RETURNING id', args))[0].id;
-      const listId = await newId('INSERT INTO lists (user_id, title) VALUES ($1, $2)', [me.id, source.title]);
+      const listId = await newId('INSERT INTO lists (user_id, title) VALUES ($1, $2)', [userId, title]);
       const topicIds = new Map<number, number>();
       for (const t of topics) topicIds.set(t.id, await newId('INSERT INTO topics (list_id, name) VALUES ($1, $2)', [listId, t.name]));
       await insertWorks(q, works.map((w) => ({
-        ...w, key: w.id, parentKey: w.parentId, topicId: topicIds.get(w.topicId)!, status: 'none',
+        ...w, key: w.id, parentKey: w.parentId, topicId: topicIds.get(w.topicId)!,
+        ...(keepProgress ? {} : { status: 'none', epSeen: [], fav: false }),
       })));
       return listId;
     });
-    res.status(201).json({ id });
+  }
+
+  // A cópia de outra pessoa leva as obras sem marcações nem favoritos.
+  app.post('/api/shared/:token/copy', async (req, res) => {
+    const me = await user(req);
+    const source = await shared(req.params.token);
+    res.status(201).json({ id: await copyList(me.id, source.id, source.title, false) });
   });
 
   app.use('/api', () => {
