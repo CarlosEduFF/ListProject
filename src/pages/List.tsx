@@ -37,6 +37,16 @@ export function List() {
     if (title) act(api('PATCH', `/lists/${list!.id}`, { title }));
   }
 
+  function duplicate() {
+    api<{ id: number }>('POST', `/lists/${list!.id}/duplicate`)
+      .then(({ id }) => {
+        setList(null);
+        setSharing(false);
+        navigate(`/listas/${id}`);
+      })
+      .catch((e) => setError(e.message));
+  }
+
   function remove() {
     if (confirm(`Excluir a lista "${list!.title}" com todos os tópicos e obras?`))
       api('DELETE', `/lists/${list!.id}`).then(() => navigate('/')).catch((e) => setError(e.message));
@@ -49,6 +59,7 @@ export function List() {
         <button className="push" aria-expanded={sharing} onClick={share}><Icon name="link" />Compartilhar</button>
         <Menu label="Opções da lista" className="icon" button={<Icon name="more" />}>
           <button onClick={rename}>Renomear lista</button>
+          <button onClick={duplicate}>Duplicar lista</button>
           <button className="danger" onClick={remove}>Excluir lista</button>
         </Menu>
       </div>

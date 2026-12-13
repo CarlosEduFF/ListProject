@@ -57,6 +57,41 @@ test('palavra secreta: trava por conta depois de muitos erros', async () => {
   assert.equal((await tentar('outra@ex.com', 'chute9')).status, 400); // as outras contas não são afetadas
 });
 
+test('episódios, favorito, duplicar e mover tópico', async () => {
+  const dan = client();
+  await dan('POST', '/auth/register', { name: 'Dan', email: 'dan@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  const list = (await dan('POST', '/lists', { title: 'Tudo' })).body.id;
+  const topic = (await dan('POST', `/lists/${list}/topics`, { name: 'Animes' })).body.id;
+  assert.equal((await dan('POST', `/topics/${topic}/works`, { title: 'x', epFirst: 5, epLast: 1 })).status, 400);
+  const id = (await dan('POST', `/topics/${topic}/works`, { title: 'Temporada', epFirst: 1, epLast: 3 })).body.id;
+  const work = async (listId = list) => (await dan('GET', `/lists/${listId}`)).body.works[0];
+  const ep = (n: number, seen: boolean) => dan('POST', `/works/${id}/episode`, { n, seen });
+
+  await ep(1, true);
+  assert.deepEqual([(await work()).status, (await work()).epSeen], ['doing', [1]]);
+  await Promise.all([ep(2, true), ep(3, true)]);
+  assert.equal((await work()).status, 'done');
+  await ep(2, false); // desmarcar um de uma temporada assistida mantém os outros
+  assert.deepEqual([(await work()).status, (await work()).epSeen], ['doing', [1, 3]]);
+  assert.equal((await ep(9, true)).status, 400);
+  await dan('POST', `/works/${id}/show-episodes`, { show: false });
+  await dan('PATCH', `/works/${id}`, { fav: true });
+
+  const copy = (await dan('POST', `/lists/${list}/duplicate`)).body.id;
+  const dup = await work(copy);
+  assert.deepEqual([dup.fav, dup.showEps, dup.epSeen, dup.status], [true, false, [1, 3], 'doing']);
+
+  const moved = (await dan('POST', `/topics/${topic}/move`, { title: 'Só animes' })).body.listId;
+  assert.equal((await dan('GET', `/lists/${list}`)).body.topics.length, 0);
+  assert.equal((await work(moved)).title, 'Temporada');
+  const eve = client();
+  await eve('POST', '/auth/register', { name: 'Eve', email: 'eve@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  const other = (await eve('POST', '/lists', { title: 'Da Eve' })).body.id;
+  assert.equal((await dan('POST', `/topics/${topic}/move`, { listId: other })).status, 404);
+  assert.equal((await eve('POST', `/topics/${topic}/move`, { listId: other })).status, 404);
+  assert.equal((await eve('POST', `/lists/${copy}/duplicate`)).status, 404);
+});
+
 test('conta, conjuntos, marcação, compartilhamento e isolamento', async () => {
   const ana = client();
   const bia = client();

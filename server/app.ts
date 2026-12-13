@@ -450,6 +450,23 @@ export function createApp(db: Db, distDir?: string) {
     res.status(201).json({ id: await copyList(me.id, source.id, source.title, false) });
   });
 
+  app.post('/api/lists/:id/duplicate', async (req, res) => {
+    const me = await user(req);
+    const list = await ownList(req, req.params.id);
+    res.status(201).json({ id: await copyList(me.id, list.id, `${list.title.slice(0, 72)} (cópia)`, true) });
+  });
+
+  /** Leva o tópico, com todas as obras, para outra lista (existente ou nova). */
+  app.post('/api/topics/:id/move', async (req, res) => {
+    const me = await user(req);
+    const topic = await ownTopic(req, req.params.id);
+    let listId: number;
+    if (req.body.listId != null) listId = (await ownList(req, req.body.listId)).id;
+    else listId = await insert('INSERT INTO lists (user_id, title) VALUES ($1, $2)', me.id, text(req.body.title, 'nome da lista', 80));
+    await run('UPDATE topics SET list_id = $1 WHERE id = $2', listId, topic.id);
+    res.json({ listId });
+  });
+
   app.use('/api', () => {
     throw new HttpError(404, 'Rota não encontrada.');
   });

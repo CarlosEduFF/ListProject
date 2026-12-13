@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { byParent, effectiveStatus, leaves } from '../tree.ts';
 import { STATUS_LABEL, type ListDetail, type Status, type Work } from '../types.ts';
@@ -7,6 +7,7 @@ import { Cover } from './Cover.tsx';
 import { Episodes } from './Episodes.tsx';
 import { Icon } from './Icons.tsx';
 import { Menu } from './Menu.tsx';
+import { MoveTopic } from './MoveTopic.tsx';
 import { Progress } from './Progress.tsx';
 import { Segments } from './Segments.tsx';
 import { Synopsis } from './Synopsis.tsx';
@@ -31,6 +32,8 @@ export function Browser({ list, reload }: Props) {
   const [newTopic, setNewTopic] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [onlyFav, setOnlyFav] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const navigate = useNavigate();
 
   const tree = byParent(list.works);
   const open = list.works.find((w) => w.id === Number(params.get('obra')));
@@ -183,6 +186,7 @@ export function Browser({ list, reload }: Props) {
               <button className="primary push" onClick={() => setForm({ work: null, parent: null })}><Icon name="plus" />Adicionar obra</button>
               <Menu label="Opções do tópico" className="icon" button={<Icon name="more" />}>
                 <button onClick={renameTopic}>Renomear tópico</button>
+                <button onClick={() => setMoving(true)}>Mover para outra lista</button>
                 <button className="danger" onClick={removeTopic}>Excluir tópico</button>
               </Menu>
             </>
@@ -234,6 +238,13 @@ export function Browser({ list, reload }: Props) {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {body}
+      {moving && topic && (
+        <MoveTopic topic={topic} currentList={list.id} onClose={() => setMoving(false)}
+          onMoved={(listId) => {
+            setMoving(false);
+            navigate(`/listas/${listId}?topico=${topic.id}`);
+          }} />
+      )}
       {form && topic && (
         <WorkForm
           topicId={topic.id}

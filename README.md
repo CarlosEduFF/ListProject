@@ -1,6 +1,6 @@
 # Estante
 
-Listas de animes, filmes, séries, livros ou o que você quiser, com conjuntos (série > temporadas, filmes, OVAs) e compartilhamento por link.
+Listas de animes, filmes, séries, livros ou o que você quiser, com conjuntos (série > temporadas, filmes, OVAs), episódios marcados um a um, favoritos e compartilhamento por link. Dá para duplicar uma lista e mover um tópico para outra.
 
 ## Rodar no computador
 
