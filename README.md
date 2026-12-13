@@ -1,0 +1,35 @@
+# Estante
+
+Listas de animes, filmes, séries, livros ou o que você quiser, com conjuntos (série > temporadas, filmes, OVAs) e compartilhamento por link.
+
+## Rodar no computador
+
+Precisa do Node 24 ou mais novo.
+
+```
+npm install
+npm run dev      # site em http://localhost:5173, API em http://localhost:3333
+```
+
+Ou num servidor só, em http://localhost:3333: `npm run build` e `npm start`.
+
+Sem `DATABASE_URL`, o app usa um Postgres embutido em `data/pg` (não rode dois processos nele ao mesmo tempo). Com `DATABASE_URL` no arquivo `.env`, usa o banco remoto. `npm test` testa a API num banco só de memória.
+
+## Publicar de graça (Neon + Render)
+
+1. **Banco:** crie um projeto em https://neon.com, região US East. Em *Connect*, copie o endereço de conexão.
+2. Copie `.env.example` para `.env` e cole o endereço em `DATABASE_URL`.
+3. **Levar os dados atuais:** `npm run migrar` (copia contas, listas e obras de `data/estante.db`; só funciona com o banco remoto vazio).
+4. **Código:** crie um repositório privado no GitHub e envie esta pasta.
+5. **Site:** em https://render.com, *New > Blueprint*, escolha o repositório (o `render.yaml` já configura tudo) e informe `DATABASE_URL` quando pedir.
+
+O plano grátis do Render hiberna quando fica sem acesso; a primeira visita depois disso demora.
+
+## Importar a Minha Estante
+
+Crie a conta no app e rode `npm run importar -- seu@email.com` (aceita o caminho do backup exportado pela estante antiga; sem ele, usa o mais novo da pasta Downloads).
+
+## Limites
+
+- Qualquer pessoa com o endereço pode criar uma conta.
+- Falta recuperação de senha e confirmação de e-mail.

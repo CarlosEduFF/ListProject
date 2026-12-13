@@ -1,0 +1,305 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { checkPassword, currentUser, endSession, hashPassword, startSession } from './auth.ts';
+import { insertWorks, type Db, type Param } from './db.ts';
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const STATUSES = ['done', 'doing', 'want', 'none'];
+
+/** id vindo de fora: o que não for um inteiro válido vira 0, que não existe em nenhuma tabela */
+const toId = (value: unknown) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 && n < 2 ** 31 ? n : 0;
+};
+
+function text(value: unknown, field: string, max: number, required = true) {
+  const v = typeof value === 'string' ? value.trim() : '';
+  if (required && !v) throw new HttpError(400, `Preencha o campo "${field}".`);
+  if (v.length > max) throw new HttpError(400, `O campo "${field}" passou de ${max} caracteres.`);
+  return v;
+}
+
+/** Valida os campos de uma obra; devolve só os que vieram no corpo. */
+function workFields(body: Record<string, unknown>) {
+  const out: Record<string, string | number | null> = {};
+  if ('title' in body) out.title = text(body.title, 'título', 200);
+  if ('section' in body) out.section = text(body.section, 'grupo', 60, false);
+  if ('synopsis' in body) out.synopsis = text(body.synopsis, 'sinopse', 4000, false);
+  if ('imageUrl' in body) {
+    const url = text(body.imageUrl, 'link da foto', 1000, false);
+    if (url && !/^(https?:\/\/|\/capas\/)/i.test(url)) throw new HttpError(400, 'O link da foto precisa começar com http:// ou https://.');
+    out.image_url = url;
+  }
+  if ('year' in body) {
+    const year = body.year === null || body.year === '' ? null : Number(body.year);
+    if (year !== null && (!Number.isInteger(year) || year < 1000 || year > 2200)) throw new HttpError(400, 'Ano inválido.');
+    out.year = year;
+  }
+  if ('status' in body) {
+    if (!STATUSES.includes(body.status as string)) throw new HttpError(400, 'Status inválido.');
+    out.status = body.status as string;
+  }
+  if ('tags' in body) {
+    const tags = Array.isArray(body.tags) ? body.tags : [];
+    out.tags = JSON.stringify([...new Set(tags.map((t) => text(t, 'tag', 30, false)).filter(Boolean))].slice(0, 20));
+  }
+  return out;
+}
+
+export function createApp(db: Db, distDir?: string) {
+  const app = express();
+  app.use(express.json({ limit: '100kb' }));
+
+  // atrás do proxy da hospedagem, o IP do visitante vem no cabeçalho
+  if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
+  const all = <T>(sql: string, ...args: Param[]) => db.query<T>(sql, args);
+  const one = async <T>(sql: string, ...args: Param[]): Promise<T | undefined> => (await db.query<T>(sql, args))[0];
+  const run = async (sql: string, ...args: Param[]) => { await db.query(sql, args); };
+  const insert = async (sql: string, ...args: Param[]) => (await db.query<{ id: number }>(sql + ' RETURNING id', args))[0].id;
+
+  async function user(req: Request) {
+    const u = await currentUser(db, req);
+    if (!u) throw new HttpError(401, 'Entre na sua conta para continuar.');
+    return u;
+  }
+
+  // Todo acesso de escrita passa por aqui: o registro precisa pertencer ao usuário da sessão.
+  async function ownList(req: Request, id: unknown) {
+    const me = await user(req);
+    const list = await one<{ id: number; title: string; share_token: string | null }>(
+      'SELECT id, title, share_token FROM lists WHERE id = $1 AND user_id = $2', toId(id), me.id);
+    if (!list) throw new HttpError(404, 'Lista não encontrada.');
+    return list;
+  }
+  async function ownTopic(req: Request, id: unknown) {
+    const topic = await one<{ id: number; list_id: number }>('SELECT id, list_id FROM topics WHERE id = $1', toId(id));
+    if (!topic) throw new HttpError(404, 'Tópico não encontrado.');
+    await ownList(req, topic.list_id);
+    return topic;
+  }
+  async function ownWork(req: Request, id: unknown) {
+    const work = await one<{ id: number; topic_id: number }>('SELECT id, topic_id FROM works WHERE id = $1', toId(id));
+    if (!work) throw new HttpError(404, 'Obra não encontrada.');
+    await ownTopic(req, work.topic_id);
+    return work;
+  }
+
+  async function listContent(listId: number) {
+    const topics = await all<{ id: number; name: string }>('SELECT id, name FROM topics WHERE list_id = $1 ORDER BY id', listId);
+    const rows = await all<{
+      id: number; topicId: number; parentId: number | null; section: string; title: string; year: number | null;
+      imageUrl: string; synopsis: string; status: string; tags: string;
+    }>(
+      `SELECT w.id, w.topic_id AS "topicId", w.parent_id AS "parentId", w.section, w.title, w.year,
+              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags
+       FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = $1 ORDER BY w.id`, listId);
+    return { topics, works: rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[] })) };
+  }
+
+  /* ---------- conta ---------- */
+
+  const attempts = new Map<string, { count: number; until: number }>();
+  function limit(req: Request) {
+    const key = req.ip ?? '';
+    const now = Date.now();
+    const a = attempts.get(key);
+    if (!a || a.until < now) attempts.set(key, { count: 1, until: now + 10 * 60_000 });
+    else if (++a.count > 30) throw new HttpError(429, 'Muitas tentativas. Espere alguns minutos.');
+  }
+
+  app.post('/api/auth/register', async (req, res) => {
+    limit(req);
+    const name = text(req.body.name, 'nome', 60);
+    const email = text(req.body.email, 'e-mail', 200).toLowerCase();
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Digite um e-mail válido.');
+    if (password.length < 8 || password.length > 200) throw new HttpError(400, 'A senha precisa ter pelo menos 8 caracteres.');
+    if (await one('SELECT 1 FROM users WHERE email = $1', email)) throw new HttpError(409, 'Esse e-mail já tem conta. Use "Entrar".');
+    const { hash, salt } = hashPassword(password);
+    const id = await insert('INSERT INTO users (name, email, pass_hash, salt) VALUES ($1, $2, $3, $4)', name, email, hash, salt);
+    await startSession(db, res, id);
+    res.status(201).json({ id, name, email });
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    limit(req);
+    const email = text(req.body.email, 'e-mail', 200).toLowerCase();
+    const u = await one<{ id: number; name: string; pass_hash: string; salt: string }>('SELECT * FROM users WHERE email = $1', email);
+    if (!u || !checkPassword(String(req.body.password ?? ''), u.salt, u.pass_hash))
+      throw new HttpError(401, 'E-mail ou senha incorretos.');
+    await startSession(db, res, u.id);
+    res.json({ id: u.id, name: u.name, email });
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
+    await endSession(db, req, res);
+    res.status(204).end();
+  });
+
+  app.get('/api/me', async (req, res) => {
+    res.json(await currentUser(db, req));
+  });
+
+  /* ---------- listas e tópicos ---------- */
+
+  app.get('/api/lists', async (req, res) => {
+    const me = await user(req);
+    res.json(await all(
+      `SELECT l.id, l.title, l.share_token AS "shareToken",
+              (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works
+       FROM lists l WHERE l.user_id = $1 ORDER BY l.id`, me.id));
+  });
+
+  app.post('/api/lists', async (req, res) => {
+    const me = await user(req);
+    const id = await insert('INSERT INTO lists (user_id, title) VALUES ($1, $2)', me.id, text(req.body.title, 'nome da lista', 80));
+    res.status(201).json({ id });
+  });
+
+  app.get('/api/lists/:id', async (req, res) => {
+    const list = await ownList(req, req.params.id);
+    res.json({ id: list.id, title: list.title, shareToken: list.share_token, ...(await listContent(list.id)) });
+  });
+
+  app.patch('/api/lists/:id', async (req, res) => {
+    const list = await ownList(req, req.params.id);
+    await run('UPDATE lists SET title = $1 WHERE id = $2', text(req.body.title, 'nome da lista', 80), list.id);
+    res.status(204).end();
+  });
+
+  app.delete('/api/lists/:id', async (req, res) => {
+    const list = await ownList(req, req.params.id);
+    await run('DELETE FROM lists WHERE id = $1', list.id);
+    res.status(204).end();
+  });
+
+  app.post('/api/lists/:id/share', async (req, res) => {
+    const list = await ownList(req, req.params.id);
+    const token = list.share_token ?? randomBytes(12).toString('hex');
+    await run('UPDATE lists SET share_token = $1 WHERE id = $2', token, list.id);
+    res.json({ shareToken: token });
+  });
+
+  app.delete('/api/lists/:id/share', async (req, res) => {
+    const list = await ownList(req, req.params.id);
+    await run('UPDATE lists SET share_token = NULL WHERE id = $1', list.id);
+    res.status(204).end();
+  });
+
+  app.post('/api/lists/:id/topics', async (req, res) => {
+    const list = await ownList(req, req.params.id);
+    const id = await insert('INSERT INTO topics (list_id, name) VALUES ($1, $2)', list.id, text(req.body.name, 'nome do tópico', 60));
+    res.status(201).json({ id });
+  });
+
+  app.patch('/api/topics/:id', async (req, res) => {
+    const topic = await ownTopic(req, req.params.id);
+    await run('UPDATE topics SET name = $1 WHERE id = $2', text(req.body.name, 'nome do tópico', 60), topic.id);
+    res.status(204).end();
+  });
+
+  app.delete('/api/topics/:id', async (req, res) => {
+    const topic = await ownTopic(req, req.params.id);
+    await run('DELETE FROM topics WHERE id = $1', topic.id);
+    res.status(204).end();
+  });
+
+  /* ---------- obras ---------- */
+
+  app.post('/api/topics/:id/works', async (req, res) => {
+    const topic = await ownTopic(req, req.params.id);
+    const parentId = req.body.parentId == null ? null : toId(req.body.parentId);
+    if (parentId !== null && !(await one('SELECT 1 FROM works WHERE id = $1 AND topic_id = $2', parentId, topic.id)))
+      throw new HttpError(400, 'O conjunto escolhido não pertence a este tópico.');
+    const fields = { ...workFields({ ...req.body, title: req.body.title }), topic_id: topic.id, parent_id: parentId };
+    const cols = Object.keys(fields);
+    const id = await insert(`INSERT INTO works (${cols.join()}) VALUES (${cols.map((_, i) => `$${i + 1}`).join()})`, ...Object.values(fields));
+    res.status(201).json({ id });
+  });
+
+  app.patch('/api/works/:id', async (req, res) => {
+    const work = await ownWork(req, req.params.id);
+    const fields = workFields(req.body);
+    const cols = Object.keys(fields); // nomes vêm de workFields, nunca do cliente
+    if (cols.length)
+      await run(`UPDATE works SET ${cols.map((c, i) => `${c} = $${i + 1}`).join()} WHERE id = $${cols.length + 1}`, ...Object.values(fields), work.id);
+    res.status(204).end();
+  });
+
+  /** Marca a obra e tudo o que está dentro dela. */
+  app.post('/api/works/:id/mark', async (req, res) => {
+    const work = await ownWork(req, req.params.id);
+    const { status } = workFields({ status: req.body.status });
+    await run(
+      `WITH RECURSIVE tree(id) AS (SELECT $1::int UNION ALL SELECT w.id FROM works w JOIN tree ON w.parent_id = tree.id)
+       UPDATE works SET status = $2 WHERE id IN (SELECT id FROM tree)`, work.id, status);
+    res.status(204).end();
+  });
+
+  app.delete('/api/works/:id', async (req, res) => {
+    const work = await ownWork(req, req.params.id);
+    await run('DELETE FROM works WHERE id = $1', work.id);
+    res.status(204).end();
+  });
+
+  /* ---------- compartilhamento ---------- */
+
+  async function shared(token: string) {
+    const list = await one<{ id: number; title: string; owner: string }>(
+      'SELECT l.id, l.title, u.name AS owner FROM lists l JOIN users u ON u.id = l.user_id WHERE l.share_token = $1', token);
+    if (!list) throw new HttpError(404, 'Este link não existe mais. Peça um novo a quem compartilhou.');
+    return list;
+  }
+
+  app.get('/api/shared/:token', async (req, res) => {
+    const list = await shared(req.params.token);
+    res.json({ ...list, shareToken: null, ...(await listContent(list.id)) });
+  });
+
+  // A cópia leva as obras e zera o status: quem copia começa sem nada marcado.
+  app.post('/api/shared/:token/copy', async (req, res) => {
+    const me = await user(req);
+    const source = await shared(req.params.token);
+    const { topics, works } = await listContent(source.id);
+    const id = await db.tx(async (q) => {
+      const newId = async (sql: string, args: Param[]) => (await q.query<{ id: number }>(sql + ' RETURNING id', args))[0].id;
+      const listId = await newId('INSERT INTO lists (user_id, title) VALUES ($1, $2)', [me.id, source.title]);
+      const topicIds = new Map<number, number>();
+      for (const t of topics) topicIds.set(t.id, await newId('INSERT INTO topics (list_id, name) VALUES ($1, $2)', [listId, t.name]));
+      await insertWorks(q, works.map((w) => ({
+        ...w, key: w.id, parentKey: w.parentId, topicId: topicIds.get(w.topicId)!, status: 'none',
+      })));
+      return listId;
+    });
+    res.status(201).json({ id });
+  });
+
+  app.use('/api', () => {
+    throw new HttpError(404, 'Rota não encontrada.');
+  });
+
+  if (distDir && existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('/{*path}', (_req, res) => res.sendFile(join(distDir, 'index.html')));
+  }
+
+  app.use((err: Error & { status?: number; code?: string }, _req: Request, res: Response, _next: NextFunction) => {
+    // dois cadastros ao mesmo tempo com o mesmo e-mail
+    if (err.code === '23505') return void res.status(409).json({ error: 'Esse registro já existe. Recarregue a página.' });
+    const status = err.status ?? 500;
+    if (status >= 500) console.error(err);
+    res.status(status).json({ error: status >= 500 ? 'O servidor falhou. Tente de novo.' : err.message });
+  });
+
+  return app;
+}
