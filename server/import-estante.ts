@@ -125,7 +125,9 @@ function buildNodes(library: Library, backup: Backup) {
   return TOPICS.map(([category, name]) => {
     let list = items.filter((i) => i.category === category);
     if (category === 'disney') list = [...list].sort((a, b) => (a.year || 9999) - (b.year || 9999));
-    return { name, works: category === 'anime' ? animes(list) : list.map(node) };
+    // na Marvel, as divisões da lista (MCU, Fox, fora da cronologia...) viram grupos
+    const grouped = (it: Merged): Node => ({ ...node(it), section: category === 'marvel' ? (it.group ?? '').slice(0, 60) : '' });
+    return { name, works: category === 'anime' ? animes(list) : list.map(grouped) };
   }).filter((t) => t.works.length);
 }
 

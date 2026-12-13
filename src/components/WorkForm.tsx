@@ -4,6 +4,7 @@ import { STATUS_LABEL, type Status, type Work } from '../types.ts';
 import { searchWiki, type WikiResult } from '../wiki.ts';
 import { Cover } from './Cover.tsx';
 import { PhotoPreview } from './PhotoPreview.tsx';
+import { SectionPicker } from './SectionPicker.tsx';
 
 interface Props {
   topicId: number;
@@ -14,8 +15,6 @@ interface Props {
   onClose: () => void;
   onSaved: () => void;
 }
-
-const SECTIONS = ['Temporadas', 'Filmes', 'OVAs', 'Especiais', 'Subséries'];
 
 export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -133,15 +132,7 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
             </select>
           </label>
         </div>
-        {parent && (
-          <label>
-            Grupo dentro do conjunto
-            <input list="sections" maxLength={60} placeholder="Temporadas, Filmes, OVAs..." value={fields.section} onChange={set('section')} />
-            <datalist id="sections">
-              {[...new Set([...sections, ...SECTIONS])].map((s) => <option key={s} value={s} />)}
-            </datalist>
-          </label>
-        )}
+        <SectionPicker value={fields.section} onChange={(section) => setFields((f) => ({ ...f, section }))} existing={sections} insideSet={!!parent} />
         <fieldset>
           <legend>Episódios</legend>
           <div className="row">

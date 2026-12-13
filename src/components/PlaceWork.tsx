@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
 import { byParent } from '../tree.ts';
 import type { ListDetail, ListSummary, Work } from '../types.ts';
+import { SectionPicker } from './SectionPicker.tsx';
 
 interface Props {
   list: ListDetail;
@@ -59,7 +60,7 @@ export function PlaceWork({ list, work, mode, onClose, onDone }: Props) {
 
   const options = destinations(target.works, topicId, mode === 'move' ? work.id : null);
   const parent = target.works.find((w) => w.id === parentId);
-  const sections = [...new Set(target.works.filter((w) => w.parentId === parentId && w.section).map((w) => w.section))];
+  const sections = [...new Set(target.works.filter((w) => w.topicId === topicId && w.parentId === parentId && w.section).map((w) => w.section))];
   const audio = parent?.tags.filter((t) => AUDIO.test(t)) ?? [];
 
   async function submit(e: FormEvent) {
@@ -68,7 +69,7 @@ export function PlaceWork({ list, work, mode, onClose, onDone }: Props) {
     setError('');
     try {
       const path = mode === 'copy' ? 'duplicate' : 'move';
-      const { id } = await api<{ id: number }>('POST', `/works/${work.id}/${path}`, { topicId, parentId, section: parentId ? section : '' });
+      const { id } = await api<{ id: number }>('POST', `/works/${work.id}/${path}`, { topicId, parentId, section });
       onDone(target.id, id);
     } catch (e) {
       setError((e as Error).message);
@@ -102,15 +103,7 @@ export function PlaceWork({ list, work, mode, onClose, onDone }: Props) {
             {options.map((o) => <option key={o.work.id} value={o.work.id}>{o.label}</option>)}
           </select>
         </label>
-        {parentId && (
-          <label>
-            Grupo dentro do conjunto
-            <input list="place-sections" maxLength={60} placeholder="Temporadas, Filmes, OVAs..." value={section} onChange={(e) => setSection(e.target.value)} />
-            <datalist id="place-sections">
-              {sections.map((s) => <option key={s} value={s} />)}
-            </datalist>
-          </label>
-        )}
+        <SectionPicker value={section} onChange={setSection} existing={sections} insideSet={!!parentId} />
         {audio.length === 1 && <p className="muted">Vai ficar com a tag "{audio[0]}", como o conjunto escolhido.</p>}
         {!target.topics.length && <p className="muted">Essa lista ainda não tem tópicos.</p>}
         {error && <p className="error" role="alert">{error}</p>}

@@ -34,6 +34,9 @@ button:disabled { opacity: .6; cursor: progress; }
 .primary:hover { filter: brightness(1.1); }
 .danger { color: var(--danger); }
 .icon { padding: .55rem .65rem; }
+.group-head { display: flex; align-items: center; gap: .5rem; margin: 2.25rem 0 .9rem; }
+.group-head h3 { margin: 0; }
+.group-head .menu-box { left: 0; right: auto; }
 .photo-preview { align-self: flex-start; max-height: 10rem; max-width: 100%; border-radius: .5rem; }
 .back { flex: none; width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; }
 .path .back { margin-right: .5rem; }

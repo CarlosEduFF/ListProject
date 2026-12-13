@@ -104,6 +104,32 @@ export function Browser({ list, reload }: Props) {
     </ul>
   );
 
+  /** Renomeia ou desfaz um grupo do tópico (parentId nulo) ou de um conjunto. */
+  const regroup = (parentId: number | null, from: string, to: string) =>
+    act(() => api('POST', `/topics/${topic!.id}/sections`, { parentId, from, to }));
+
+  /** As obras separadas pelos grupos delas, na ordem em que os grupos aparecem. */
+  const grouped = (works: Work[], parentId: number | null, fallback: string) =>
+    [...new Set(works.map((w) => w.section))].map((s) => (
+      <section key={s}>
+        <div className="group-head">
+          <h3>{s || fallback}</h3>
+          {reload && s && (
+            <Menu label={`Opções do grupo ${s}`} className="icon" button={<Icon name="more" size={16} />}>
+              <button onClick={() => {
+                const to = prompt('Novo nome do grupo', s)?.trim();
+                if (to && to !== s) regroup(parentId, s, to);
+              }}>Renomear grupo</button>
+              <button onClick={() => {
+                if (confirm(`Remover o grupo "${s}"? As obras continuam na lista, sem grupo.`)) regroup(parentId, s, '');
+              }}>Remover grupo</button>
+            </Menu>
+          )}
+        </div>
+        {grid(works.filter((w) => w.section === s))}
+      </section>
+    ));
+
   let body;
   if (open) {
     const path: Work[] = [];
@@ -113,7 +139,6 @@ export function Browser({ list, reload }: Props) {
       w = list.works.find((x) => x.id === parentId);
     }
     const children = tree.get(open.id) ?? [];
-    const sections = [...new Set(children.map((c) => c.section))];
     const items = leaves(open, tree);
     const withEpisodes = [open, ...items].filter((w) => w.epFirst !== null);
     const showing = withEpisodes.some((w) => w.showEps);
@@ -170,12 +195,7 @@ export function Browser({ list, reload }: Props) {
           </div>
         </header>
         {open.showEps && <Episodes key={open.id} work={open} reload={reload} onError={setError} />}
-        {sections.map((s) => (
-          <section key={s}>
-            <h3>{s || 'Itens'}</h3>
-            {grid(children.filter((c) => c.section === s))}
-          </section>
-        ))}
+        {grouped(children, open.id, 'Itens')}
       </article>
     );
   } else if (topic) {
@@ -216,7 +236,7 @@ export function Browser({ list, reload }: Props) {
           </div>
           <Progress done={topicItems.filter((w) => w.status === 'done').length} total={topicItems.length} />
         </div>
-        {visible.length > 0 ? grid(visible) : (
+        {visible.length > 0 ? (visible.some((w) => w.section) ? grouped(visible, null, 'Sem grupo') : grid(visible)) : (
           <p className="empty">
             {roots.length ? 'Nenhuma obra combina com o filtro.' : reload ? 'Este tópico está vazio. Comece por "Adicionar obra".' : 'Este tópico está vazio.'}
           </p>
@@ -270,7 +290,7 @@ export function Browser({ list, reload }: Props) {
           topicId={topic.id}
           parent={form.parent}
           work={form.work}
-          sections={list.works.filter((w) => w.parentId === form.parent?.id && w.section).map((w) => w.section)}
+          sections={list.works.filter((w) => w.topicId === topic.id && w.parentId === (form.parent?.id ?? null) && w.section).map((w) => w.section)}
           onClose={() => setForm(null)}
           onSaved={() => {
             setForm(null);

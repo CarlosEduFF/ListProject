@@ -346,6 +346,17 @@ export function createApp(db: Db, distDir?: string) {
     res.status(204).end();
   });
 
+  /** Renomeia um grupo; com o nome novo vazio, as obras ficam sem grupo. */
+  app.post('/api/topics/:id/sections', async (req, res) => {
+    const topic = await ownTopic(req, req.params.id);
+    const parentId = req.body.parentId == null ? null : toId(req.body.parentId);
+    const from = text(req.body.from, 'grupo', 60);
+    const to = text(req.body.to, 'grupo', 60, false);
+    await run('UPDATE works SET section = $1 WHERE topic_id = $2 AND parent_id IS NOT DISTINCT FROM $3::int AND section = $4',
+      to, topic.id, parentId, from);
+    res.status(204).end();
+  });
+
   /* ---------- obras ---------- */
 
   app.post('/api/topics/:id/works', async (req, res) => {

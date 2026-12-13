@@ -182,3 +182,19 @@ test('copiar ou mover para outro conjunto leva a tag de áudio do destino', asyn
   const moved = (await edu('GET', `/lists/${other}`)).body.works;
   assert.deepEqual(moved.map((w: { id: number }) => w.id).sort(), [sub, film, copy].sort());
 });
+
+test('grupos no tópico podem ser renomeados e removidos', async () => {
+  const fe = client();
+  await fe('POST', '/auth/register', { name: 'Fe', email: 'fe@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  const list = (await fe('POST', '/lists', { title: 'Heróis' })).body.id;
+  const topic = (await fe('POST', `/lists/${list}/topics`, { name: 'Marvel' })).body.id;
+  const film = (await fe('POST', `/topics/${topic}/works`, { title: 'X-Men', section: 'Fox' })).body.id;
+  await fe('POST', `/topics/${topic}/works`, { title: 'Cena', section: 'Fox', parentId: film });
+  const sections = async () => (await fe('GET', `/lists/${list}`)).body.works.map((w: { section: string }) => w.section);
+
+  await fe('POST', `/topics/${topic}/sections`, { parentId: null, from: 'Fox', to: 'X-Men da Fox' });
+  assert.deepEqual(await sections(), ['X-Men da Fox', 'Fox']); // o grupo de dentro do conjunto é outro
+  await fe('POST', `/topics/${topic}/sections`, { parentId: null, from: 'X-Men da Fox', to: '' });
+  assert.deepEqual(await sections(), ['', 'Fox']);
+  assert.equal((await client()('POST', `/topics/${topic}/sections`, { from: 'Fox', to: 'y' })).status, 401);
+});
