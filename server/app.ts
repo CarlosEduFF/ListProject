@@ -92,6 +92,8 @@ function workFields(body: Record<string, unknown>) {
 
 export function createApp(db: Db, distDir?: string) {
   const app = express();
+  // a imagem de fundo vem reduzida pelo navegador, mas ainda passa do limite das outras rotas
+  app.use('/api/me/theme', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   // atrás do proxy da hospedagem, o IP do visitante vem no cabeçalho
@@ -251,6 +253,24 @@ export function createApp(db: Db, distDir?: string) {
     }
     await run('UPDATE users SET name = $1, email = $2 WHERE id = $3', name, email, me.id);
     res.json({ id: me.id, name, email });
+  });
+
+  app.get('/api/me/theme', async (req, res) => {
+    const me = await user(req);
+    const { theme } = (await one<{ theme: string }>('SELECT theme FROM users WHERE id = $1', me.id))!;
+    res.json({ color: '', image: '', strength: 35, ...JSON.parse(theme) });
+  });
+
+  app.put('/api/me/theme', async (req, res) => {
+    const me = await user(req);
+    const color = String(req.body.color ?? '');
+    if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new HttpError(400, 'Cor inválida.');
+    const image = text(req.body.image, 'imagem de fundo', 950_000, false);
+    if (image && !/^(https?:\/\/|\/capas\/|data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$)/i.test(image))
+      throw new HttpError(400, 'A imagem de fundo precisa ser um arquivo de imagem ou um link http.');
+    const strength = Math.min(100, Math.max(10, Math.round(Number(req.body.strength)) || 35));
+    await run('UPDATE users SET theme = $1 WHERE id = $2', JSON.stringify({ color, image, strength }), me.id);
+    res.status(204).end();
   });
 
   app.post('/api/me/word', async (req, res) => {

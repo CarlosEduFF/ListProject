@@ -198,3 +198,16 @@ test('grupos no tópico podem ser renomeados e removidos', async () => {
   assert.deepEqual(await sections(), ['', 'Fox']);
   assert.equal((await client()('POST', `/topics/${topic}/sections`, { from: 'Fox', to: 'y' })).status, 401);
 });
+
+test('aparência fica salva na conta e recusa valores estranhos', async () => {
+  const gil = client();
+  await gil('POST', '/auth/register', { name: 'Gil', email: 'gil@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  assert.deepEqual((await gil('GET', '/me/theme')).body, { color: '', image: '', strength: 35 });
+  const image = 'data:image/jpeg;base64,' + 'A'.repeat(300_000);
+  assert.equal((await gil('PUT', '/me/theme', { color: '#1d1430', image, strength: 500 })).status, 204);
+  assert.deepEqual((await gil('GET', '/me/theme')).body, { color: '#1d1430', image, strength: 100 });
+  assert.equal((await gil('PUT', '/me/theme', { color: 'red;}', image: '' })).status, 400);
+  assert.equal((await gil('PUT', '/me/theme', { color: '', image: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await gil('PUT', '/me/theme', { color: '', image: 'data:image/svg+xml;base64,AAAA' })).status, 400);
+  assert.equal((await client()('GET', '/me/theme')).status, 401);
+});

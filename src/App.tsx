@@ -8,17 +8,26 @@ import { Account } from './pages/Account.tsx';
 import { Auth } from './pages/Auth.tsx';
 import { Home } from './pages/Home.tsx';
 import { List } from './pages/List.tsx';
+import { Settings } from './pages/Settings.tsx';
 import { Shared } from './pages/Shared.tsx';
+import { applyTheme, NO_THEME, type Theme } from './theme.ts';
 import type { User } from './types.ts';
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [theme, setTheme] = useState<Theme>(NO_THEME);
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
     api<User | null>('GET', '/me').then(setUser).catch(() => setUser(null));
   }, []);
+
+  useEffect(() => {
+    const use = (next: Theme) => { setTheme(next); applyTheme(next); };
+    if (user) api<Theme>('GET', '/me/theme').then(use).catch(() => {});
+    else use(NO_THEME);
+  }, [user?.id]);
 
   // o plano grátis hiberna: a primeira resposta pode demorar
   if (user === undefined) return <p className="waking">Abrindo a estante...</p>;
@@ -41,6 +50,7 @@ export function App() {
           <Menu label="Sua conta" className="account-button" button={<Avatar name={user.name} />}>
             <p><strong>{user.name}</strong><small>{user.email}</small></p>
             <Link to="/conta"><Icon name="user" />Minha conta</Link>
+            <Link to="/configuracoes"><Icon name="settings" />Configurações</Link>
             <button onClick={logout}><Icon name="logout" />Sair</button>
           </Menu>
         )}
@@ -48,6 +58,7 @@ export function App() {
       <Routes>
         <Route path="/" element={user ? <Home /> : <Auth onUser={signedIn} />} />
         <Route path="/conta" element={user ? <Account user={user} onUser={setUser} onLogout={logout} /> : <Navigate to="/" />} />
+        <Route path="/configuracoes" element={user ? <Settings theme={theme} onSaved={setTheme} /> : <Navigate to="/" />} />
         <Route path="/listas/:id" element={user ? <List /> : <Navigate to="/" />} />
         <Route path="/c/:token" element={<Shared user={user} />} />
         <Route path="*" element={<Navigate to="/" />} />
