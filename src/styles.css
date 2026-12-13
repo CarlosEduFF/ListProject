@@ -183,9 +183,12 @@ label.inline input { width: auto; }
 .path { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: 1rem; }
 .path button + button::before { content: '/'; margin-right: .25rem; color: var(--muted); display: inline-block; }
 .path button[aria-current='true'] { color: var(--ink); text-decoration: none; }
-.work { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(10rem, 15rem) 1fr; gap: 1.75rem; align-items: start; padding: 1.75rem; border-radius: 20px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
-.backdrop { position: absolute; inset: -3rem; z-index: -1; width: calc(100% + 6rem); height: calc(100% + 6rem); object-fit: cover; filter: blur(40px) saturate(1.3); opacity: .16; }
-.work h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); }
+.work { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(10rem, 15rem) 1fr; gap: 1.75rem; align-items: start; padding: 1.75rem; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); }
+/* o recorte do fundo borrado fica nele mesmo, para o menu de opções poder passar da borda do cartão */
+.work > .menu { position: absolute; top: 1rem; right: 1rem; }
+.backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+.backdrop img { position: absolute; inset: -3rem; width: calc(100% + 6rem); height: calc(100% + 6rem); object-fit: cover; filter: blur(40px) saturate(1.3); opacity: .16; }
+.work h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); padding-right: 3rem; }
 .work input, .work select { background: var(--raised); }
 .synopsis { max-width: 68ch; margin-bottom: 1rem; }
 .synopsis p { white-space: pre-line; margin-bottom: .25rem; }

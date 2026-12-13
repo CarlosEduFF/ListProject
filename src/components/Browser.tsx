@@ -128,7 +128,21 @@ export function Browser({ list, reload }: Props) {
           ))}
         </nav>
         <header className="work">
-          {open.imageUrl && <img className="backdrop" src={open.imageUrl} alt="" />}
+          {open.imageUrl && <span className="backdrop" aria-hidden="true"><img src={open.imageUrl} alt="" /></span>}
+          {reload && (
+            <Menu label="Opções da obra" className="icon" button={<Icon name="more" />}>
+              <button onClick={() => setForm({ work: null, parent: open })}>Adicionar item dentro</button>
+              <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
+              <button onClick={() => setPlacing({ work: open, mode: 'copy' })}>Copiar para...</button>
+              <button onClick={() => setPlacing({ work: open, mode: 'move' })}>Mover para...</button>
+              {withEpisodes.length > 0 && (
+                <button onClick={() => act(() => api('POST', `/works/${open.id}/show-episodes`, { show: !showing }))}>
+                  {showing ? 'Ocultar episódios' : 'Mostrar episódios'}
+                </button>
+              )}
+              <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
+            </Menu>
+          )}
           <Cover src={open.imageUrl} title={open.title} />
           <div>
             <h2>{open.title}</h2>
@@ -151,16 +165,6 @@ export function Browser({ list, reload }: Props) {
                 <button aria-pressed={open.fav} className="fav-button" onClick={() => favorite?.(open)}>
                   <Icon name="star" />{open.fav ? 'Favorito' : 'Favoritar'}
                 </button>
-                {withEpisodes.length > 0 && (
-                  <button onClick={() => act(() => api('POST', `/works/${open.id}/show-episodes`, { show: !showing }))}>
-                    {showing ? 'Ocultar episódios' : 'Mostrar episódios'}
-                  </button>
-                )}
-                <button className="primary" onClick={() => setForm({ work: null, parent: open })}><Icon name="plus" />Adicionar item dentro</button>
-                <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
-                <button onClick={() => setPlacing({ work: open, mode: 'copy' })}>Copiar</button>
-                <button onClick={() => setPlacing({ work: open, mode: 'move' })}>Mover</button>
-                <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
               </div>
             )}
           </div>
