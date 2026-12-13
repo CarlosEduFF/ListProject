@@ -3,6 +3,7 @@ import { api } from '../api.ts';
 import { STATUS_LABEL, type Status, type Work } from '../types.ts';
 import { searchWiki, type WikiResult } from '../wiki.ts';
 import { Cover } from './Cover.tsx';
+import { PhotoPreview } from './PhotoPreview.tsx';
 
 interface Props {
   topicId: number;
@@ -150,6 +151,7 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
           <label className="inline"><input type="checkbox" checked={showEpisodes} onChange={(e) => setShowEpisodes(e.target.checked)} />Mostrar os episódios na tela da obra</label>
         </fieldset>
         <label>Link da foto<input inputMode="url" placeholder="https://..." maxLength={1000} value={fields.imageUrl} onChange={set('imageUrl')} /></label>
+        <PhotoPreview src={fields.imageUrl.trim()} />
         <label>Sinopse<textarea rows={5} maxLength={4000} value={fields.synopsis} onChange={set('synopsis')} /></label>
         <label>Tags, separadas por vírgula<input placeholder="dublado, favorito" value={fields.tags} onChange={set('tags')} /></label>
 
