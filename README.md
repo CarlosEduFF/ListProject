@@ -25,6 +25,10 @@ Sem `DATABASE_URL`, o app usa um Postgres embutido em `data/pg` (não rode dois 
 
 O plano grátis do Render hiberna quando fica sem acesso; a primeira visita depois disso demora.
 
+## Recuperação de senha
+
+Sem e-mail: cada pessoa define uma palavra secreta ao criar a conta (ou em *Minha conta*). Em *Esqueci minha senha* ela informa o e-mail, a palavra e a senha nova. Quem perder a senha e a palavra não recupera a conta sozinho.
+
 ## Importar a Minha Estante
 
 Crie a conta no app e rode `npm run importar -- seu@email.com` (aceita o caminho do backup exportado pela estante antiga; sem ele, usa o mais novo da pasta Downloads).
@@ -32,4 +36,4 @@ Crie a conta no app e rode `npm run importar -- seu@email.com` (aceita o caminho
 ## Limites
 
 - Qualquer pessoa com o endereço pode criar uma conta.
-- Falta recuperação de senha e confirmação de e-mail.
+- Não há confirmação de e-mail no cadastro.

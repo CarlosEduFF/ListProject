@@ -13,6 +13,25 @@ class HttpError extends Error {
   }
 }
 
+function newPassword(value: unknown) {
+  const password = typeof value === 'string' ? value : '';
+  if (password.length < 8 || password.length > 200) throw new HttpError(400, 'A senha precisa ter pelo menos 8 caracteres.');
+  return password;
+}
+
+function validEmail(value: unknown) {
+  const email = text(value, 'e-mail', 200).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Digite um e-mail válido.');
+  return email;
+}
+
+/** Maiúsculas e espaços nas pontas não contam: é algo que a pessoa vai digitar de memória. */
+function secretWord(value: unknown) {
+  const word = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (word.length < 6 || word.length > 100) throw new HttpError(400, 'A palavra secreta precisa ter pelo menos 6 caracteres.');
+  return word;
+}
+
 const STATUSES = ['done', 'doing', 'want', 'none'];
 
 /** id vindo de fora: o que não for um inteiro válido vira 0, que não existe em nenhuma tabela */
@@ -120,13 +139,14 @@ export function createApp(db: Db, distDir?: string) {
   app.post('/api/auth/register', async (req, res) => {
     limit(req);
     const name = text(req.body.name, 'nome', 60);
-    const email = text(req.body.email, 'e-mail', 200).toLowerCase();
-    const password = typeof req.body.password === 'string' ? req.body.password : '';
-    if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Digite um e-mail válido.');
-    if (password.length < 8 || password.length > 200) throw new HttpError(400, 'A senha precisa ter pelo menos 8 caracteres.');
+    const email = validEmail(req.body.email);
+    const password = newPassword(req.body.password);
+    const word = secretWord(req.body.word);
+    if (word === password.trim().toLowerCase()) throw new HttpError(400, 'A palavra secreta precisa ser diferente da senha.');
     if (await one('SELECT 1 FROM users WHERE email = $1', email)) throw new HttpError(409, 'Esse e-mail já tem conta. Use "Entrar".');
     const { hash, salt } = hashPassword(password);
     const id = await insert('INSERT INTO users (name, email, pass_hash, salt) VALUES ($1, $2, $3, $4)', name, email, hash, salt);
+    await setWord(id, word);
     await startSession(db, res, id);
     res.status(201).json({ id, name, email });
   });
@@ -148,6 +168,92 @@ export function createApp(db: Db, distDir?: string) {
 
   app.get('/api/me', async (req, res) => {
     res.json(await currentUser(db, req));
+  });
+
+  /* ---------- senha ---------- */
+
+  async function setWord(userId: number, word: string) {
+    const { hash, salt } = hashPassword(word);
+    await run('UPDATE users SET word_hash = $1, word_salt = $2 WHERE id = $3', hash, salt, userId);
+  }
+
+  async function setPassword(userId: number, password: string) {
+    const { hash, salt } = hashPassword(password);
+    await run('UPDATE users SET pass_hash = $1, salt = $2 WHERE id = $3', hash, salt, userId);
+    await run('DELETE FROM sessions WHERE user_id = $1', userId); // encerra os outros aparelhos
+  }
+
+  // erros contados por conta: trocar de IP não ajuda a adivinhar a palavra de alguém
+  const wrongWords = new Map<string, { count: number; until: number }>();
+  const nobody = hashPassword('ninguem');
+
+  app.post('/api/auth/reset', async (req, res) => {
+    limit(req);
+    const email = validEmail(req.body.email);
+    const password = newPassword(req.body.password);
+    let wrong = wrongWords.get(email);
+    if (!wrong || wrong.until < Date.now()) wrongWords.set(email, (wrong = { count: 0, until: Date.now() + 60 * 60_000 }));
+    if (wrong.count >= 5) throw new HttpError(429, 'Muitas tentativas erradas. Espere uma hora.');
+    const u = await one<{ id: number; word_hash: string | null; word_salt: string | null }>(
+      'SELECT id, word_hash, word_salt FROM users WHERE email = $1', email);
+    // confere mesmo sem conta, para o tempo de resposta não revelar quem está cadastrado
+    const typed = String(req.body.word ?? '').trim().toLowerCase();
+    const right = checkPassword(typed, u?.word_salt ?? nobody.salt, u?.word_hash ?? nobody.hash);
+    if (!u?.word_hash || !right) {
+      wrong.count++;
+      throw new HttpError(400, 'E-mail ou palavra secreta incorretos.');
+    }
+    await setPassword(u.id, password);
+    res.status(204).end();
+  });
+
+  /* ---------- conta ---------- */
+
+  app.get('/api/me/stats', async (req, res) => {
+    const me = await user(req);
+    res.json(await one(
+      `SELECT (SELECT COUNT(*) FROM lists WHERE user_id = $1)::int AS lists,
+              (SELECT word_hash IS NOT NULL FROM users WHERE id = $1) AS "hasWord",
+              COUNT(w.id)::int AS total,
+              (COUNT(w.id) FILTER (WHERE w.status = 'done'))::int AS done
+       FROM works w JOIN topics t ON t.id = w.topic_id JOIN lists l ON l.id = t.list_id
+       WHERE l.user_id = $1 AND NOT EXISTS (SELECT 1 FROM works c WHERE c.parent_id = w.id)`, me.id));
+  });
+
+  app.patch('/api/me', async (req, res) => {
+    const me = await user(req);
+    const name = text(req.body.name, 'nome', 60);
+    const email = validEmail(req.body.email);
+    if (email !== me.email) {
+      limit(req);
+      const u = (await one<{ pass_hash: string; salt: string }>('SELECT pass_hash, salt FROM users WHERE id = $1', me.id))!;
+      if (!checkPassword(String(req.body.password ?? ''), u.salt, u.pass_hash))
+        throw new HttpError(403, 'Para trocar o e-mail, confirme sua senha atual.');
+      if (await one('SELECT 1 FROM users WHERE email = $1', email)) throw new HttpError(409, 'Esse e-mail já está em uso.');
+    }
+    await run('UPDATE users SET name = $1, email = $2 WHERE id = $3', name, email, me.id);
+    res.json({ id: me.id, name, email });
+  });
+
+  app.post('/api/me/word', async (req, res) => {
+    limit(req);
+    const me = await user(req);
+    const word = secretWord(req.body.word);
+    const u = (await one<{ pass_hash: string; salt: string }>('SELECT pass_hash, salt FROM users WHERE id = $1', me.id))!;
+    if (!checkPassword(String(req.body.password ?? ''), u.salt, u.pass_hash)) throw new HttpError(403, 'A senha atual está incorreta.');
+    await setWord(me.id, word);
+    res.status(204).end();
+  });
+
+  app.post('/api/me/password', async (req, res) => {
+    limit(req);
+    const me = await user(req);
+    const next = newPassword(req.body.next);
+    const u = (await one<{ pass_hash: string; salt: string }>('SELECT pass_hash, salt FROM users WHERE id = $1', me.id))!;
+    if (!checkPassword(String(req.body.current ?? ''), u.salt, u.pass_hash)) throw new HttpError(403, 'A senha atual está incorreta.');
+    await setPassword(me.id, next);
+    await startSession(db, res, me.id); // este aparelho continua conectado
+    res.status(204).end();
   });
 
   /* ---------- listas e tópicos ---------- */

@@ -27,12 +27,42 @@ function client() {
   };
 }
 
+test('recuperação e troca de senha', async () => {
+  const cris = client();
+  await cris('POST', '/auth/register', { name: 'Cris', email: 'cris@ex.com', password: 'primeira123', word: 'Abacaxi Azul' });
+  const reset = (word: string, email = 'cris@ex.com') => cris('POST', '/auth/reset', { email, word, password: 'segunda123' });
+  assert.equal((await reset('errada')).status, 400);
+  assert.equal((await reset('abacaxi azul', 'ninguem@ex.com')).status, 400);
+  assert.equal((await reset('  ABACAXI azul ')).status, 204);
+  assert.equal((await cris('GET', '/lists')).status, 401); // a redefinição encerra as sessões
+  assert.equal((await cris('POST', '/auth/login', { email: 'cris@ex.com', password: 'primeira123' })).status, 401);
+  assert.equal((await cris('POST', '/auth/login', { email: 'cris@ex.com', password: 'segunda123' })).status, 200);
+  assert.equal((await cris('POST', '/me/password', { current: 'errada000', next: 'quarta1234' })).status, 403);
+  assert.equal((await cris('POST', '/me/password', { current: 'segunda123', next: 'quarta1234' })).status, 204);
+  assert.equal((await cris('GET', '/lists')).status, 200);
+  assert.equal((await cris('POST', '/me/word', { password: 'errada000', word: 'outra palavra' })).status, 403);
+  assert.equal((await cris('POST', '/me/word', { password: 'quarta1234', word: 'curta' })).status, 400);
+  assert.equal((await cris('POST', '/me/word', { password: 'quarta1234', word: 'outra palavra' })).status, 204);
+  assert.equal((await cris('POST', '/auth/reset', { email: 'cris@ex.com', word: 'abacaxi azul', password: 'quinta1234' })).status, 400);
+  assert.equal((await cris('PATCH', '/me', { name: 'Cris', email: 'novo@ex.com' })).status, 403);
+  assert.equal((await cris('PATCH', '/me', { name: 'Cris N', email: 'cris@ex.com' })).status, 200);
+  assert.deepEqual((await cris('GET', '/me/stats')).body, { lists: 0, hasWord: true, total: 0, done: 0 });
+});
+
+test('palavra secreta: trava por conta depois de muitos erros', async () => {
+  const anon = client();
+  const tentar = (email: string, word: string) => anon('POST', '/auth/reset', { email, word, password: 'qualquer123' });
+  for (let i = 0; i < 5; i++) assert.equal((await tentar('alvo@ex.com', 'chute' + i)).status, 400);
+  assert.equal((await tentar('alvo@ex.com', 'chute9')).status, 429);
+  assert.equal((await tentar('outra@ex.com', 'chute9')).status, 400); // as outras contas não são afetadas
+});
+
 test('conta, conjuntos, marcação, compartilhamento e isolamento', async () => {
   const ana = client();
   const bia = client();
   const anon = client();
-  assert.equal((await ana('POST', '/auth/register', { name: 'Ana', email: 'ana@ex.com', password: 'segredo123' })).status, 201);
-  assert.equal((await bia('POST', '/auth/register', { name: 'Bia', email: 'bia@ex.com', password: 'segredo123' })).status, 201);
+  assert.equal((await ana('POST', '/auth/register', { name: 'Ana', email: 'ana@ex.com', password: 'segredo123', word: 'minha-palavra' })).status, 201);
+  assert.equal((await bia('POST', '/auth/register', { name: 'Bia', email: 'bia@ex.com', password: 'segredo123', word: 'minha-palavra' })).status, 201);
   assert.equal((await anon('POST', '/auth/login', { email: 'ana@ex.com', password: 'errada000' })).status, 401);
   assert.equal((await anon('GET', '/lists')).status, 401);
 

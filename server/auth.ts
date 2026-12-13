@@ -5,7 +5,7 @@ import type { Db } from './db.ts';
 const SESSION_MS = 1000 * 60 * 60 * 24 * 30;
 const COOKIE = 'sessao';
 
-const sha = (v: string) => createHash('sha256').update(v).digest('hex');
+export const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 
 export function hashPassword(password: string, salt = randomBytes(16).toString('hex')) {
   return { salt, hash: scryptSync(password, salt, 64).toString('hex') };
