@@ -9,6 +9,7 @@ import { Episodes } from './Episodes.tsx';
 import { Icon } from './Icons.tsx';
 import { Menu } from './Menu.tsx';
 import { MoveTopic } from './MoveTopic.tsx';
+import { PlaceWork } from './PlaceWork.tsx';
 import { Progress } from './Progress.tsx';
 import { Segments } from './Segments.tsx';
 import { Synopsis } from './Synopsis.tsx';
@@ -34,6 +35,7 @@ export function Browser({ list, reload }: Props) {
   const [error, setError] = useState('');
   const [onlyFav, setOnlyFav] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [placing, setPlacing] = useState<{ work: Work; mode: 'copy' | 'move' } | null>(null);
   const navigate = useNavigate();
 
   const tree = byParent(list.works);
@@ -87,15 +89,6 @@ export function Browser({ list, reload }: Props) {
     if (!topic || !confirm(`Excluir o tópico "${topic.name}" e todas as obras dele?`)) return;
     setParams({});
     act(() => api('DELETE', `/topics/${topic.id}`));
-  }
-
-  /** Cria a cópia e já abre a edição dela, para trocar o que for diferente (ex.: a tag de áudio). */
-  function copyWork(work: Work, parent: Work | null) {
-    act(async () => {
-      const { id } = await api<{ id: number }>('POST', `/works/${work.id}/duplicate`);
-      setParams({ obra: String(id) });
-      setForm({ work: { ...work, id, status: 'none', epSeen: [], fav: false }, parent });
-    });
   }
 
   function removeWork(work: Work) {
@@ -165,7 +158,8 @@ export function Browser({ list, reload }: Props) {
                 )}
                 <button className="primary" onClick={() => setForm({ work: null, parent: open })}><Icon name="plus" />Adicionar item dentro</button>
                 <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
-                <button onClick={() => copyWork(open, path.at(-2) ?? null)}>Copiar</button>
+                <button onClick={() => setPlacing({ work: open, mode: 'copy' })}>Copiar</button>
+                <button onClick={() => setPlacing({ work: open, mode: 'move' })}>Mover</button>
                 <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
               </div>
             )}
@@ -256,6 +250,15 @@ export function Browser({ list, reload }: Props) {
           onMoved={(listId) => {
             setMoving(false);
             navigate(`/listas/${listId}?topico=${topic.id}`);
+          }} />
+      )}
+      {placing && (
+        <PlaceWork list={list} {...placing} onClose={() => setPlacing(null)}
+          onDone={async (listId, workId) => {
+            setPlacing(null);
+            if (listId === list.id) await reload?.();
+            navigate(`/listas/${listId}?obra=${workId}`);
+            window.scrollTo(0, 0);
           }} />
       )}
       {form && topic && (

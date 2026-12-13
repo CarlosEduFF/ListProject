@@ -34,6 +34,7 @@ function secretWord(value: unknown) {
 }
 
 const STATUSES = ['done', 'doing', 'want', 'none'];
+const AUDIO = /^(dublado|legendado)$/i;
 
 /** id vindo de fora: o que não for um inteiro válido vira 0, que não existe em nenhuma tabela */
 const toId = (value: unknown) => {
@@ -409,23 +410,68 @@ export function createApp(db: Db, distDir?: string) {
     res.status(204).end();
   });
 
-  /** Copia a obra, com o que está dentro, para o mesmo lugar e sem marcações. */
-  app.post('/api/works/:id/duplicate', async (req, res) => {
-    const work = await ownWork(req, req.params.id);
+  /** A obra e tudo o que está dentro dela; pais antes dos filhos. */
+  async function subtree(work: { id: number; topic_id: number }) {
     const listId = (await one<{ list_id: number }>('SELECT list_id FROM topics WHERE id = $1', work.topic_id))!.list_id;
     const { works } = await listContent(listId);
-    const inside = new Set([work.id]); // pais vêm antes dos filhos: a ordem é a de criação
-    for (const w of works) if (w.parentId !== null && inside.has(w.parentId)) inside.add(w.id);
-    const source = works.filter((w) => inside.has(w.id));
+    const root = works.find((w) => w.id === work.id)!;
+    const inside = new Set([root.id]);
+    // repete porque uma obra movida pode ter id menor que o do conjunto que a recebeu
+    for (let size = 0; size < inside.size; ) {
+      size = inside.size;
+      for (const w of works) if (w.parentId !== null && inside.has(w.parentId)) inside.add(w.id);
+    }
+    return { root, works: works.filter((w) => inside.has(w.id)) };
+  }
+
+  /** Destino de uma cópia ou mudança; sem tópico no pedido, fica onde está. */
+  async function placement(req: Request, root: { topicId: number; parentId: number | null; section: string }) {
+    if (req.body?.topicId == null) return { topicId: root.topicId, parentId: root.parentId, section: root.section, audio: null };
+    const topic = await ownTopic(req, req.body.topicId);
+    const parentId = req.body.parentId == null ? null : toId(req.body.parentId);
+    let audio: string | null = null;
+    if (parentId !== null) {
+      const parent = await one<{ tags: string }>('SELECT tags FROM works WHERE id = $1 AND topic_id = $2', parentId, topic.id);
+      if (!parent) throw new HttpError(400, 'O conjunto escolhido não pertence a este tópico.');
+      const found = (JSON.parse(parent.tags) as string[]).filter((t) => AUDIO.test(t));
+      if (found.length === 1) audio = found[0];
+    }
+    return { topicId: topic.id, parentId, section: text(req.body.section, 'grupo', 60, false), audio };
+  }
+
+  /** Dentro de um conjunto dublado ou legendado, a tag de áudio acompanha o conjunto. */
+  const withAudio = (tags: string[], audio: string | null, isRoot: boolean) =>
+    audio && (isRoot || tags.some((t) => AUDIO.test(t))) ? [...tags.filter((t) => !AUDIO.test(t)), audio] : tags;
+
+  /** Copia a obra, com o que está dentro, sem as marcações. */
+  app.post('/api/works/:id/duplicate', async (req, res) => {
+    const { root, works } = await subtree(await ownWork(req, req.params.id));
+    const to = await placement(req, root);
     const id = await db.tx(async (q) => {
-      const ids = await insertWorks(q, source.map((w) => ({
-        ...w, key: w.id, parentKey: w.id === work.id ? null : w.parentId, status: 'none', epSeen: [], fav: false,
+      // o pai da raiz é de fora da cópia: entra vazio e é ligado em seguida
+      const ids = await insertWorks(q, works.map((w) => ({
+        ...w, key: w.id, parentKey: w.id === root.id ? null : w.parentId, topicId: to.topicId,
+        section: w.id === root.id ? to.section : w.section, tags: withAudio(w.tags, to.audio, w.id === root.id),
+        status: 'none', epSeen: [], fav: false,
       })));
-      const copy = ids.get(work.id)!;
-      await q.query('UPDATE works SET parent_id = $1 WHERE id = $2', [source.find((w) => w.id === work.id)!.parentId, copy]);
+      const copy = ids.get(root.id)!;
+      await q.query('UPDATE works SET parent_id = $1 WHERE id = $2', [to.parentId, copy]);
       return copy;
     });
     res.status(201).json({ id });
+  });
+
+  app.post('/api/works/:id/move', async (req, res) => {
+    const { root, works } = await subtree(await ownWork(req, req.params.id));
+    const to = await placement(req, root);
+    if (works.some((w) => w.id === to.parentId)) throw new HttpError(400, 'Não dá para colocar uma obra dentro dela mesma.');
+    await db.tx(async (q) => {
+      for (const w of works)
+        await q.query('UPDATE works SET topic_id = $1, tags = $2 WHERE id = $3',
+          [to.topicId, JSON.stringify(withAudio(w.tags, to.audio, w.id === root.id)), w.id]);
+      await q.query('UPDATE works SET parent_id = $1, section = $2 WHERE id = $3', [to.parentId, to.section, root.id]);
+    });
+    res.json({ id: root.id });
   });
 
   app.delete('/api/works/:id', async (req, res) => {

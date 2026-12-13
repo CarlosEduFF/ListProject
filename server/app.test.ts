@@ -154,3 +154,31 @@ test('copiar uma obra leva o que está dentro, sem as marcações', async () => 
   assert.equal(works.filter((w: { parentId: number }) => w.parentId === copy).length, 1);
   assert.equal((await client()('POST', `/works/${film}/duplicate`)).status, 401);
 });
+
+test('copiar ou mover para outro conjunto leva a tag de áudio do destino', async () => {
+  const edu = client();
+  await edu('POST', '/auth/register', { name: 'Edu', email: 'edu@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  const list = (await edu('POST', '/lists', { title: 'Animes' })).body.id;
+  const topic = (await edu('POST', `/lists/${list}/topics`, { name: 'Shonen' })).body.id;
+  const add = async (body: object) => (await edu('POST', `/topics/${topic}/works`, body)).body.id;
+  const sub = await add({ title: 'One Piece', tags: ['Legendado'] });
+  const film = await add({ title: 'Filme 7', parentId: sub, section: 'Filmes', tags: ['Legendado'] });
+  const dub = await add({ title: 'One Piece', tags: ['Dublado'] });
+  const find = async (id: number) => (await edu('GET', `/lists/${list}`)).body.works.find((w: { id: number }) => w.id === id);
+
+  const copy = (await edu('POST', `/works/${film}/duplicate`, { topicId: topic, parentId: dub, section: 'Filmes' })).body.id;
+  let made = await find(copy);
+  assert.deepEqual([made.parentId, made.section, made.tags], [dub, 'Filmes', ['Dublado']]);
+  assert.deepEqual((await find(film)).tags, ['Legendado']);
+
+  assert.equal((await edu('POST', `/works/${dub}/move`, { topicId: topic, parentId: copy })).status, 400);
+  assert.equal((await edu('POST', `/works/${copy}/move`, { topicId: topic, parentId: sub, section: 'Filmes' })).status, 200);
+  made = await find(copy);
+  assert.deepEqual([made.parentId, made.tags], [sub, ['Legendado']]);
+
+  const other = (await edu('POST', '/lists', { title: 'Outra' })).body.id;
+  const there = (await edu('POST', `/lists/${other}/topics`, { name: 'Filmes' })).body.id;
+  await edu('POST', `/works/${sub}/move`, { topicId: there, parentId: null });
+  const moved = (await edu('GET', `/lists/${other}`)).body.works;
+  assert.deepEqual(moved.map((w: { id: number }) => w.id).sort(), [sub, film, copy].sort());
+});
