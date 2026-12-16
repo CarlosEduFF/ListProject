@@ -62,6 +62,7 @@ export function App() {
         <Route path="/conta" element={user ? <Account user={user} onUser={setUser} onLogout={logout} /> : <Navigate to="/" />} />
         <Route path="/configuracoes" element={user ? <Settings theme={theme} onSaved={setTheme} /> : <Navigate to="/" />} />
         <Route path="/explorar" element={user ? <Explore /> : <Navigate to="/" />} />
+        <Route path="/explorar/listas/:id" element={user ? <Shared user={user} /> : <Navigate to="/" />} />
         <Route path="/listas/:id" element={user ? <List /> : <Navigate to="/" />} />
         <Route path="/c/:token" element={<Shared user={user} />} />
         <Route path="*" element={<Navigate to="/" />} />

@@ -219,6 +219,40 @@ test('obra pública pode ser vista e adicionada por outra pessoa; privada não',
   assert.deepEqual(mine.map((w: { status: string; isPublic: boolean }) => [w.status, w.isPublic]), [['none', false], ['none', false]]);
 });
 
+test('lista pública aparece para os outros sem as marcações e pode ser copiada', async (t) => {
+  const own = createApp(db).listen(0);
+  t.after(() => own.close());
+  const url = () => `http://localhost:${(own.address() as AddressInfo).port}/api`;
+  const setup = async (name: string) => {
+    const who = client(url);
+    await who('POST', '/auth/register', { name, email: `${name}@ex.com`, password: 'segredo123', word: 'minha-palavra' });
+    return who;
+  };
+  const lia = await setup('Lia');
+  const max = await setup('Max');
+  const list = (await lia('POST', '/lists', { title: 'Lista Aberta' })).body.id;
+  const topic = (await lia('POST', `/lists/${list}/topics`, { name: 'Shonen' })).body.id;
+  const work = (await lia('POST', `/topics/${topic}/works`, { title: 'Obra' })).body.id;
+  await lia('POST', `/works/${work}/mark`, { status: 'done' });
+
+  const found = async () => (await max('GET', '/public-lists?q=aberta')).body;
+  assert.deepEqual(await found(), []);
+  assert.equal((await max('GET', `/public-lists/${list}`)).status, 404);
+  assert.equal((await max('POST', `/public-lists/${list}/copy`)).status, 404);
+  assert.equal((await max('PATCH', `/lists/${list}`, { isPublic: true })).status, 404);
+
+  await lia('PATCH', `/lists/${list}`, { isPublic: true });
+  assert.deepEqual((await found()).map((l: { owner: string; works: number }) => [l.owner, l.works]), [['Lia', 1]]);
+  assert.equal((await client(url)('GET', `/public-lists/${list}`)).status, 401);
+  assert.equal((await max('GET', `/public-lists/${list}`)).body.works[0].status, 'none');
+  const copy = (await max('POST', `/public-lists/${list}/copy`)).body.id;
+  const mine = (await max('GET', `/lists/${copy}`)).body;
+  assert.deepEqual([mine.title, mine.isPublic, mine.works[0].status], ['Lista Aberta', false, 'none']);
+
+  await lia('PATCH', `/lists/${list}`, { isPublic: false });
+  assert.deepEqual(await found(), []);
+});
+
 test('grupos no tópico podem ser renomeados e removidos', async () => {
   const fe = client();
   await fe('POST', '/auth/register', { name: 'Fe', email: 'fe@ex.com', password: 'segredo123', word: 'minha-palavra' });

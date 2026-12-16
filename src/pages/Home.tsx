@@ -49,6 +49,7 @@ export function Home() {
                 <small>
                   {l.works === 1 ? '1 obra' : `${l.works} obras`}
                   {l.shareToken && <span className="shared"><Icon name="link" size={14} />compartilhada</span>}
+                  {l.isPublic && <span className="shared"><Icon name="eye" size={14} />pública</span>}
                 </small>
                 <Progress done={l.done} total={l.total} />
               </span>

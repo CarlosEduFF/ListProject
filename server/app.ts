@@ -114,8 +114,8 @@ export function createApp(db: Db, distDir?: string) {
   // Todo acesso de escrita passa por aqui: o registro precisa pertencer ao usuário da sessão.
   async function ownList(req: Request, id: unknown) {
     const me = await user(req);
-    const list = await one<{ id: number; title: string; share_token: string | null }>(
-      'SELECT id, title, share_token FROM lists WHERE id = $1 AND user_id = $2', toId(id), me.id);
+    const list = await one<{ id: number; title: string; share_token: string | null; is_public: boolean }>(
+      'SELECT id, title, share_token, is_public FROM lists WHERE id = $1 AND user_id = $2', toId(id), me.id);
     if (!list) throw new HttpError(404, 'Lista não encontrada.');
     return list;
   }
@@ -300,7 +300,7 @@ export function createApp(db: Db, distDir?: string) {
   app.get('/api/lists', async (req, res) => {
     const me = await user(req);
     res.json(await all(
-      `SELECT l.id, l.title, l.share_token AS "shareToken",
+      `SELECT l.id, l.title, l.share_token AS "shareToken", l.is_public AS "isPublic",
               (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
               s.total, s.done,
               ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
@@ -321,12 +321,13 @@ export function createApp(db: Db, distDir?: string) {
 
   app.get('/api/lists/:id', async (req, res) => {
     const list = await ownList(req, req.params.id);
-    res.json({ id: list.id, title: list.title, shareToken: list.share_token, ...(await listContent(list.id)) });
+    res.json({ id: list.id, title: list.title, shareToken: list.share_token, isPublic: list.is_public, ...(await listContent(list.id)) });
   });
 
   app.patch('/api/lists/:id', async (req, res) => {
     const list = await ownList(req, req.params.id);
-    await run('UPDATE lists SET title = $1 WHERE id = $2', text(req.body.title, 'nome da lista', 80), list.id);
+    if ('title' in req.body) await run('UPDATE lists SET title = $1 WHERE id = $2', text(req.body.title, 'nome da lista', 80), list.id);
+    if ('isPublic' in req.body) await run('UPDATE lists SET is_public = $1 WHERE id = $2', req.body.isPublic === true, list.id);
     res.status(204).end();
   });
 
@@ -542,6 +543,36 @@ export function createApp(db: Db, distDir?: string) {
     res.status(201).json({ id: await copyWork(source, await placement(req, source.root)) });
   });
 
+  /** Listas públicas de outras pessoas; a busca é pelo nome da lista. */
+  app.get('/api/public-lists', async (req, res) => {
+    const me = await user(req);
+    const term = text(req.query.q, 'busca', 100, false).replace(/[\\%_]/g, '\\$&');
+    res.json(await all(
+      `SELECT l.id, l.title, u.name AS owner,
+              (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
+              ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
+                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.id LIMIT 6) AS covers
+       FROM lists l JOIN users u ON u.id = l.user_id
+       WHERE l.is_public AND l.user_id <> $1 AND l.title ILIKE $2
+       ORDER BY l.id DESC LIMIT 30`, me.id, `%${term}%`));
+  });
+
+  async function publicList(req: Request) {
+    await user(req);
+    const list = await one<{ id: number; title: string; owner: string }>(
+      'SELECT l.id, l.title, u.name AS owner FROM lists l JOIN users u ON u.id = l.user_id WHERE l.id = $1 AND l.is_public',
+      toId(req.params.id));
+    if (!list) throw new HttpError(404, 'Essa lista não está mais pública.');
+    return list;
+  }
+
+  app.get('/api/public-lists/:id', async (req, res) => {
+    const list = await publicList(req);
+    const { topics, works } = await listContent(list.id);
+    // diferente do link de compartilhamento, aqui as marcações de quem publicou não aparecem
+    res.json({ ...list, shareToken: null, topics, works: works.map((w) => ({ ...w, status: 'none', epSeen: [], fav: false })) });
+  });
+
   /* ---------- compartilhamento ---------- */
 
   async function shared(token: string) {
@@ -575,6 +606,12 @@ export function createApp(db: Db, distDir?: string) {
   app.post('/api/shared/:token/copy', async (req, res) => {
     const me = await user(req);
     const source = await shared(req.params.token);
+    res.status(201).json({ id: await copyList(me.id, source.id, source.title, false) });
+  });
+
+  app.post('/api/public-lists/:id/copy', async (req, res) => {
+    const me = await user(req);
+    const source = await publicList(req);
     res.status(201).json({ id: await copyList(me.id, source.id, source.title, false) });
   });
 

@@ -46,11 +46,14 @@ export interface ListDetail {
   id: number;
   title: string;
   shareToken: string | null;
+  isPublic?: boolean;
   owner?: string;
   topics: Topic[];
   works: Work[];
 }
 
-export interface ListSummary { id: number; title: string; shareToken: string | null; works: number; total: number; done: number; covers: string[] }
+export interface ListSummary { id: number; title: string; shareToken: string | null; isPublic: boolean; works: number; total: number; done: number; covers: string[] }
+
+export interface PublicListSummary { id: number; title: string; owner: string; works: number; covers: string[] }
 
 export interface User { id: number; name: string; email: string }
