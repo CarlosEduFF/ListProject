@@ -76,6 +76,10 @@ label > input, label > select, label > textarea, .password input { font-weight: 
 
 /* ---------- barra e menus ---------- */
 .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; padding: .6rem 1.25rem; min-height: 3.75rem; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.explore { margin-left: auto; margin-right: 1rem; display: flex; align-items: center; gap: .4rem; color: var(--ink); font-weight: 700; text-decoration: none; }
+.explore:hover { color: var(--accent); }
+.card details { font-size: .85rem; color: var(--muted); }
+.card details ul { max-height: 10rem; overflow: auto; padding-left: 1.1rem; }
 .brand { display: flex; align-items: flex-end; gap: .55rem; font-size: 1.4rem; font-weight: 800; color: var(--ink); text-decoration: none; }
 .logo { display: flex; align-items: flex-end; gap: 2px; height: 1.35rem; }
 .logo i { width: 5px; height: 100%; border-radius: 1px; background: var(--accent); }

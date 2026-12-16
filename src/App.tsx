@@ -6,6 +6,7 @@ import { Icon } from './components/Icons.tsx';
 import { Menu } from './components/Menu.tsx';
 import { Account } from './pages/Account.tsx';
 import { Auth } from './pages/Auth.tsx';
+import { Explore } from './pages/Explore.tsx';
 import { Home } from './pages/Home.tsx';
 import { List } from './pages/List.tsx';
 import { Settings } from './pages/Settings.tsx';
@@ -46,6 +47,7 @@ export function App() {
         <Link to="/" className="brand">
           <span className="logo" aria-hidden="true"><i /><i /><i /></span>Estante
         </Link>
+        {user && <Link to="/explorar" className="explore"><Icon name="search" />Explorar</Link>}
         {user && (
           <Menu label="Sua conta" className="account-button" button={<Avatar name={user.name} />}>
             <p><strong>{user.name}</strong><small>{user.email}</small></p>
@@ -59,6 +61,8 @@ export function App() {
         <Route path="/" element={user ? <Home /> : <Auth onUser={signedIn} />} />
         <Route path="/conta" element={user ? <Account user={user} onUser={setUser} onLogout={logout} /> : <Navigate to="/" />} />
         <Route path="/configuracoes" element={user ? <Settings theme={theme} onSaved={setTheme} /> : <Navigate to="/" />} />
+        <Route path="/explorar" element={user ? <Explore /> : <Navigate to="/" />} />
+        <Route path="/explorar/listas/:id" element={user ? <Shared user={user} /> : <Navigate to="/" />} />
         <Route path="/listas/:id" element={user ? <List /> : <Navigate to="/" />} />
         <Route path="/c/:token" element={<Shared user={user} />} />
         <Route path="*" element={<Navigate to="/" />} />

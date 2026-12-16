@@ -63,6 +63,10 @@ const SCHEMA = `
   ALTER TABLE works ADD COLUMN IF NOT EXISTS ep_seen TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE works ADD COLUMN IF NOT EXISTS show_eps BOOLEAN NOT NULL DEFAULT TRUE;
   ALTER TABLE works ADD COLUMN IF NOT EXISTS fav BOOLEAN NOT NULL DEFAULT FALSE;
+  -- público: outras pessoas podem ver a obra (com o que está dentro) e copiar para a lista delas
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
+  -- lista pública: aparece no Explorar, com tudo o que tiver dentro
+  ALTER TABLE lists ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
   CREATE INDEX IF NOT EXISTS lists_user ON lists(user_id);
   CREATE INDEX IF NOT EXISTS topics_list ON topics(list_id);
   CREATE INDEX IF NOT EXISTS works_topic ON works(topic_id);

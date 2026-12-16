@@ -40,6 +40,11 @@ export function List() {
     if (title) act(api('PATCH', `/lists/${list!.id}`, { title }));
   }
 
+  function togglePublic() {
+    if (!list!.isPublic && !confirm(`Deixar "${list!.title}" pública? Qualquer pessoa com conta poderá ver e copiar tudo o que está nela, inclusive o que você adicionar depois.`)) return;
+    act(api('PATCH', `/lists/${list!.id}`, { isPublic: !list!.isPublic }));
+  }
+
   function duplicate() {
     api<{ id: number }>('POST', `/lists/${list!.id}/duplicate`)
       .then(({ id }) => {
@@ -60,10 +65,12 @@ export function List() {
       <div className="row title">
         {!inWork && <BackButton to="Minhas listas" onClick={() => navigate('/')} />}
         <h1>{list.title}</h1>
+        {list.isPublic && <span className="muted">Lista pública</span>}
         <button className="push" aria-expanded={sharing} onClick={share}><Icon name="link" />Compartilhar</button>
         <Menu label="Opções da lista" className="icon" button={<Icon name="more" />}>
           <button onClick={rename}>Renomear lista</button>
           <button onClick={duplicate}>Duplicar lista</button>
+          <button onClick={togglePublic}>{list.isPublic ? 'Tornar lista privada' : 'Tornar lista pública'}</button>
           <button className="danger" onClick={remove}>Excluir lista</button>
         </Menu>
       </div>

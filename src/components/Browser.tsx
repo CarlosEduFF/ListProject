@@ -160,6 +160,9 @@ export function Browser({ list, reload }: Props) {
               <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
               <button onClick={() => setPlacing({ work: open, mode: 'copy' })}>Copiar para...</button>
               <button onClick={() => setPlacing({ work: open, mode: 'move' })}>Mover para...</button>
+              <button onClick={() => act(() => api('PATCH', `/works/${open.id}`, { isPublic: !open.isPublic }))}>
+                {open.isPublic ? 'Tornar privado' : 'Tornar público'}
+              </button>
               {withEpisodes.length > 0 && (
                 <button onClick={() => act(() => api('POST', `/works/${open.id}/show-episodes`, { show: !showing }))}>
                   {showing ? 'Ocultar episódios' : 'Mostrar episódios'}
@@ -173,6 +176,7 @@ export function Browser({ list, reload }: Props) {
             <h2>{open.title}</h2>
             <p className="tags">
               {[open.year, ...open.tags].filter(Boolean).map((t) => <span key={String(t)}>{t}</span>)}
+              {reload && open.isPublic && <span title="Outras pessoas podem ver e adicionar">Público</span>}
             </p>
             {children.length > 0 && (
               <div className="progress">

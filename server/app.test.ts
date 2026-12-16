@@ -14,10 +14,10 @@ after(async () => {
   await db.close();
 });
 
-function client() {
+function client(url = () => base) {
   let cookie = '';
   return async (method: string, path: string, body?: object) => {
-    const res = await fetch(base + path, {
+    const res = await fetch(url() + path, {
       method,
       headers: { 'content-type': 'application/json', cookie },
       body: body && JSON.stringify(body),
@@ -181,6 +181,76 @@ test('copiar ou mover para outro conjunto leva a tag de áudio do destino', asyn
   await edu('POST', `/works/${sub}/move`, { topicId: there, parentId: null });
   const moved = (await edu('GET', `/lists/${other}`)).body.works;
   assert.deepEqual(moved.map((w: { id: number }) => w.id).sort(), [sub, film, copy].sort());
+});
+
+test('obra pública pode ser vista e adicionada por outra pessoa; privada não', async (t) => {
+  // servidor próprio: o limite de cadastros por IP é contado em cada um
+  const own = createApp(db).listen(0);
+  t.after(() => own.close());
+  const url = () => `http://localhost:${(own.address() as AddressInfo).port}/api`;
+  const setup = async (name: string) => {
+    const who = client(url);
+    await who('POST', '/auth/register', { name, email: `${name}@ex.com`, password: 'segredo123', word: 'minha-palavra' });
+    const list = (await who('POST', '/lists', { title: 'Animes' })).body.id;
+    const topic = (await who('POST', `/lists/${list}/topics`, { name: 'Shonen' })).body.id;
+    return { who, list, topic };
+  };
+  const gil = await setup('Iris');
+  const hel = await setup('Hugo');
+  const set = (await gil.who('POST', `/topics/${gil.topic}/works`, { title: 'Obra Publicada' })).body.id;
+  await gil.who('POST', `/topics/${gil.topic}/works`, { title: 'Parte 1', parentId: set });
+  await gil.who('POST', `/works/${set}/mark`, { status: 'done' });
+
+  const found = async () => (await hel.who('GET', '/public?q=publicada')).body;
+  const to = { topicId: hel.topic, parentId: null };
+  assert.deepEqual(await found(), []);
+  assert.equal((await hel.who('POST', `/public/${set}/copy`, to)).status, 404);
+
+  await gil.who('PATCH', `/works/${set}`, { isPublic: true });
+  const [work] = await found();
+  assert.deepEqual([work.owner, work.inside, 'status' in work], ['Iris', ['Parte 1'], false]);
+  assert.deepEqual((await gil.who('GET', '/public?q=publicada')).body, []);
+  assert.equal((await client(url)('GET', '/public')).status, 401);
+  assert.equal((await hel.who('POST', `/public/${set}/copy`, {})).status, 400);
+  assert.equal((await hel.who('POST', `/public/${set}/copy`, { topicId: gil.topic })).status, 404);
+
+  assert.equal((await hel.who('POST', `/public/${set}/copy`, to)).status, 201);
+  const mine = (await hel.who('GET', `/lists/${hel.list}`)).body.works;
+  assert.deepEqual(mine.map((w: { status: string; isPublic: boolean }) => [w.status, w.isPublic]), [['none', false], ['none', false]]);
+});
+
+test('lista pública aparece para os outros sem as marcações e pode ser copiada', async (t) => {
+  const own = createApp(db).listen(0);
+  t.after(() => own.close());
+  const url = () => `http://localhost:${(own.address() as AddressInfo).port}/api`;
+  const setup = async (name: string) => {
+    const who = client(url);
+    await who('POST', '/auth/register', { name, email: `${name}@ex.com`, password: 'segredo123', word: 'minha-palavra' });
+    return who;
+  };
+  const lia = await setup('Lia');
+  const max = await setup('Max');
+  const list = (await lia('POST', '/lists', { title: 'Lista Aberta' })).body.id;
+  const topic = (await lia('POST', `/lists/${list}/topics`, { name: 'Shonen' })).body.id;
+  const work = (await lia('POST', `/topics/${topic}/works`, { title: 'Obra' })).body.id;
+  await lia('POST', `/works/${work}/mark`, { status: 'done' });
+
+  const found = async () => (await max('GET', '/public-lists?q=aberta')).body;
+  assert.deepEqual(await found(), []);
+  assert.equal((await max('GET', `/public-lists/${list}`)).status, 404);
+  assert.equal((await max('POST', `/public-lists/${list}/copy`)).status, 404);
+  assert.equal((await max('PATCH', `/lists/${list}`, { isPublic: true })).status, 404);
+
+  await lia('PATCH', `/lists/${list}`, { isPublic: true });
+  assert.deepEqual((await found()).map((l: { owner: string; works: number }) => [l.owner, l.works]), [['Lia', 1]]);
+  assert.equal((await client(url)('GET', `/public-lists/${list}`)).status, 401);
+  assert.equal((await max('GET', `/public-lists/${list}`)).body.works[0].status, 'none');
+  const copy = (await max('POST', `/public-lists/${list}/copy`)).body.id;
+  const mine = (await max('GET', `/lists/${copy}`)).body;
+  assert.deepEqual([mine.title, mine.isPublic, mine.works[0].status], ['Lista Aberta', false, 'none']);
+
+  await lia('PATCH', `/lists/${list}`, { isPublic: false });
+  assert.deepEqual(await found(), []);
 });
 
 test('grupos no tópico podem ser renomeados e removidos', async () => {

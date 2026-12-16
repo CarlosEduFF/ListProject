@@ -78,6 +78,7 @@ function workFields(body: Record<string, unknown>) {
   if (typeof first === 'number' && typeof last === 'number' && (last < first || last - first >= 3000))
     throw new HttpError(400, 'A faixa de episódios precisa ir do menor para o maior, com até 3000 episódios.');
   if ('fav' in body) out.fav = body.fav === true;
+  if ('isPublic' in body) out.is_public = body.isPublic === true;
   if ('showEpisodes' in body) out.show_eps = body.showEpisodes === true;
   if ('status' in body) {
     if (!STATUSES.includes(body.status as string)) throw new HttpError(400, 'Status inválido.');
@@ -113,8 +114,8 @@ export function createApp(db: Db, distDir?: string) {
   // Todo acesso de escrita passa por aqui: o registro precisa pertencer ao usuário da sessão.
   async function ownList(req: Request, id: unknown) {
     const me = await user(req);
-    const list = await one<{ id: number; title: string; share_token: string | null }>(
-      'SELECT id, title, share_token FROM lists WHERE id = $1 AND user_id = $2', toId(id), me.id);
+    const list = await one<{ id: number; title: string; share_token: string | null; is_public: boolean }>(
+      'SELECT id, title, share_token, is_public FROM lists WHERE id = $1 AND user_id = $2', toId(id), me.id);
     if (!list) throw new HttpError(404, 'Lista não encontrada.');
     return list;
   }
@@ -136,10 +137,10 @@ export function createApp(db: Db, distDir?: string) {
     const rows = await all<{
       id: number; topicId: number; parentId: number | null; section: string; title: string; year: number | null;
       imageUrl: string; synopsis: string; status: string; tags: string;
-      epFirst: number | null; epLast: number | null; epSeen: string; showEps: boolean; fav: boolean;
+      epFirst: number | null; epLast: number | null; epSeen: string; showEps: boolean; fav: boolean; isPublic: boolean;
     }>(
       `SELECT w.id, w.topic_id AS "topicId", w.parent_id AS "parentId", w.section, w.title, w.year,
-              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags, w.fav,
+              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags, w.fav, w.is_public AS "isPublic",
               w.ep_first AS "epFirst", w.ep_last AS "epLast", w.ep_seen AS "epSeen", w.show_eps AS "showEps"
        FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = $1 ORDER BY w.id`, listId);
     return { topics, works: rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[], epSeen: JSON.parse(w.epSeen) as number[] })) };
@@ -299,7 +300,7 @@ export function createApp(db: Db, distDir?: string) {
   app.get('/api/lists', async (req, res) => {
     const me = await user(req);
     res.json(await all(
-      `SELECT l.id, l.title, l.share_token AS "shareToken",
+      `SELECT l.id, l.title, l.share_token AS "shareToken", l.is_public AS "isPublic",
               (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
               s.total, s.done,
               ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
@@ -320,12 +321,13 @@ export function createApp(db: Db, distDir?: string) {
 
   app.get('/api/lists/:id', async (req, res) => {
     const list = await ownList(req, req.params.id);
-    res.json({ id: list.id, title: list.title, shareToken: list.share_token, ...(await listContent(list.id)) });
+    res.json({ id: list.id, title: list.title, shareToken: list.share_token, isPublic: list.is_public, ...(await listContent(list.id)) });
   });
 
   app.patch('/api/lists/:id', async (req, res) => {
     const list = await ownList(req, req.params.id);
-    await run('UPDATE lists SET title = $1 WHERE id = $2', text(req.body.title, 'nome da lista', 80), list.id);
+    if ('title' in req.body) await run('UPDATE lists SET title = $1 WHERE id = $2', text(req.body.title, 'nome da lista', 80), list.id);
+    if ('isPublic' in req.body) await run('UPDATE lists SET is_public = $1 WHERE id = $2', req.body.isPublic === true, list.id);
     res.status(204).end();
   });
 
@@ -474,11 +476,11 @@ export function createApp(db: Db, distDir?: string) {
   const withAudio = (tags: string[], audio: string | null, isRoot: boolean) =>
     audio && (isRoot || tags.some((t) => AUDIO.test(t))) ? [...tags.filter((t) => !AUDIO.test(t)), audio] : tags;
 
-  /** Copia a obra, com o que está dentro, sem as marcações. */
-  app.post('/api/works/:id/duplicate', async (req, res) => {
-    const { root, works } = await subtree(await ownWork(req, req.params.id));
-    const to = await placement(req, root);
-    const id = await db.tx(async (q) => {
+  type Subtree = Awaited<ReturnType<typeof subtree>>;
+
+  /** Grava uma cópia sem marcações nem favoritos (e privada) no destino; devolve o id da raiz. */
+  const copyWork = ({ root, works }: Subtree, to: Awaited<ReturnType<typeof placement>>) =>
+    db.tx(async (q) => {
       // o pai da raiz é de fora da cópia: entra vazio e é ligado em seguida
       const ids = await insertWorks(q, works.map((w) => ({
         ...w, key: w.id, parentKey: w.id === root.id ? null : w.parentId, topicId: to.topicId,
@@ -489,7 +491,11 @@ export function createApp(db: Db, distDir?: string) {
       await q.query('UPDATE works SET parent_id = $1 WHERE id = $2', [to.parentId, copy]);
       return copy;
     });
-    res.status(201).json({ id });
+
+  /** Copia a obra, com o que está dentro, sem as marcações. */
+  app.post('/api/works/:id/duplicate', async (req, res) => {
+    const source = await subtree(await ownWork(req, req.params.id));
+    res.status(201).json({ id: await copyWork(source, await placement(req, source.root)) });
   });
 
   app.post('/api/works/:id/move', async (req, res) => {
@@ -509,6 +515,62 @@ export function createApp(db: Db, distDir?: string) {
     const work = await ownWork(req, req.params.id);
     await run('DELETE FROM works WHERE id = $1', work.id);
     res.status(204).end();
+  });
+
+  /* ---------- obras públicas ---------- */
+
+  /** O que outras pessoas deixaram público; nada de e-mail, marcações ou favoritos de quem publicou. */
+  app.get('/api/public', async (req, res) => {
+    const me = await user(req);
+    const term = text(req.query.q, 'busca', 100, false).replace(/[\\%_]/g, '\\$&');
+    const rows = await all<{ tags: string }>(
+      `SELECT w.id, w.title, w.year, w.image_url AS "imageUrl", w.synopsis, w.tags, t.name AS topic, u.name AS owner,
+              ARRAY(SELECT c.title FROM works c WHERE c.parent_id = w.id ORDER BY c.id) AS inside
+       FROM works w JOIN topics t ON t.id = w.topic_id JOIN lists l ON l.id = t.list_id JOIN users u ON u.id = l.user_id
+       WHERE w.is_public AND l.user_id <> $1 AND w.title ILIKE $2
+       ORDER BY w.id DESC LIMIT 60`, me.id, `%${term}%`);
+    res.json(rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[] })));
+  });
+
+  app.post('/api/public/:id/copy', async (req, res) => {
+    await user(req);
+    const work = await one<{ id: number; topic_id: number }>(
+      'SELECT id, topic_id FROM works WHERE id = $1 AND is_public', toId(req.params.id));
+    if (!work) throw new HttpError(404, 'Essa obra não está mais pública.');
+    // sem destino o padrão seria o lugar de origem, que é de outra pessoa
+    if (req.body?.topicId == null) throw new HttpError(400, 'Escolha onde guardar a obra.');
+    const source = await subtree(work);
+    res.status(201).json({ id: await copyWork(source, await placement(req, source.root)) });
+  });
+
+  /** Listas públicas de outras pessoas; a busca é pelo nome da lista. */
+  app.get('/api/public-lists', async (req, res) => {
+    const me = await user(req);
+    const term = text(req.query.q, 'busca', 100, false).replace(/[\\%_]/g, '\\$&');
+    res.json(await all(
+      `SELECT l.id, l.title, u.name AS owner,
+              (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
+              ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
+                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.id LIMIT 6) AS covers
+       FROM lists l JOIN users u ON u.id = l.user_id
+       WHERE l.is_public AND l.user_id <> $1 AND l.title ILIKE $2
+       ORDER BY l.id DESC LIMIT 30`, me.id, `%${term}%`));
+  });
+
+  async function publicList(req: Request) {
+    await user(req);
+    const list = await one<{ id: number; title: string; owner: string }>(
+      'SELECT l.id, l.title, u.name AS owner FROM lists l JOIN users u ON u.id = l.user_id WHERE l.id = $1 AND l.is_public',
+      toId(req.params.id));
+    if (!list) throw new HttpError(404, 'Essa lista não está mais pública.');
+    return list;
+  }
+
+  app.get('/api/public-lists/:id', async (req, res) => {
+    const list = await publicList(req);
+    const { topics, works } = await listContent(list.id);
+    // diferente do link de compartilhamento, aqui as marcações de quem publicou não aparecem
+    res.json({ ...list, shareToken: null, topics, works: works.map((w) => ({ ...w, status: 'none', epSeen: [], fav: false })) });
   });
 
   /* ---------- compartilhamento ---------- */
@@ -544,6 +606,12 @@ export function createApp(db: Db, distDir?: string) {
   app.post('/api/shared/:token/copy', async (req, res) => {
     const me = await user(req);
     const source = await shared(req.params.token);
+    res.status(201).json({ id: await copyList(me.id, source.id, source.title, false) });
+  });
+
+  app.post('/api/public-lists/:id/copy', async (req, res) => {
+    const me = await user(req);
+    const source = await publicList(req);
     res.status(201).json({ id: await copyList(me.id, source.id, source.title, false) });
   });
 
