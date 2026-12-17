@@ -31,6 +31,7 @@ export function WorkForm({ topicId, words, parent, work, sections, onClose, onSa
     epLast: work?.epLast?.toString() ?? '',
   });
   const [showEpisodes, setShowEpisodes] = useState(work?.showEps ?? true);
+  const [ongoing, setOngoing] = useState(work?.ongoing ?? false);
   const [query, setQuery] = useState('');
   const [lang, setLang] = useState<'pt' | 'en'>('pt');
   const [results, setResults] = useState<WikiResult[] | null>(null);
@@ -72,7 +73,7 @@ export function WorkForm({ topicId, words, parent, work, sections, onClose, onSa
   async function save(e: FormEvent) {
     e.preventDefault();
     setError('');
-    const body = { ...fields, year: fields.year || null, epFirst: fields.epFirst || null, epLast: fields.epLast || null, showEpisodes, tags: fields.tags.split(',') };
+    const body = { ...fields, year: fields.year || null, epFirst: fields.epFirst || null, epLast: fields.epLast || null, showEpisodes, ongoing, tags: fields.tags.split(',') };
     try {
       if (work) await api('PATCH', `/works/${work.id}`, body);
       else await api('POST', `/topics/${topicId}/works`, { ...body, parentId: parent?.id ?? null });
@@ -133,6 +134,7 @@ export function WorkForm({ topicId, words, parent, work, sections, onClose, onSa
             </select>
           </label>
         </div>
+        <label className="inline"><input type="checkbox" checked={ongoing} onChange={(e) => setOngoing(e.target.checked)} />Em lançamento (ainda vai sair mais)</label>
         <SectionPicker value={fields.section} onChange={(section) => setFields((f) => ({ ...f, section }))} existing={sections} insideSet={!!parent} />
         <fieldset>
           <legend>{words.episodes}</legend>

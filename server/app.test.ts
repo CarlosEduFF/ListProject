@@ -281,3 +281,21 @@ test('aparência fica salva na conta e recusa valores estranhos', async () => {
   assert.equal((await gil('PUT', '/me/theme', { color: '', image: 'data:image/svg+xml;base64,AAAA' })).status, 400);
   assert.equal((await client()('GET', '/me/theme')).status, 401);
 });
+
+test('marcação de em lançamento é salva e acompanha a cópia', async (t) => {
+  const own = createApp(db).listen(0);
+  t.after(() => own.close());
+  const url = () => `http://localhost:${(own.address() as AddressInfo).port}/api`;
+  const ivo = client(url);
+  await ivo('POST', '/auth/register', { name: 'Ivo', email: 'ivo@ex.com', password: 'segredo123', word: 'minha-palavra' });
+  const list = (await ivo('POST', '/lists', { title: 'Mangás' })).body.id;
+  const topic = (await ivo('POST', `/lists/${list}/topics`, { name: 'Mangás' })).body.id;
+  const work = (await ivo('POST', `/topics/${topic}/works`, { title: 'One Piece' })).body.id;
+  const flags = async () => (await ivo('GET', `/lists/${list}`)).body.works.map((w: { ongoing: boolean }) => w.ongoing);
+
+  assert.deepEqual(await flags(), [false]);
+  await ivo('PATCH', `/works/${work}`, { ongoing: true });
+  await ivo('POST', `/works/${work}/mark`, { status: 'done' });
+  await ivo('POST', `/works/${work}/duplicate`);
+  assert.deepEqual(await flags(), [true, true]);
+});

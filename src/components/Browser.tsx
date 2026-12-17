@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { BackButton } from './BackButton.tsx';
-import { byParent, effectiveStatus, leaves } from '../tree.ts';
+import { byParent, effectiveStatus, isOngoing, leaves } from '../tree.ts';
 import { wording, type ListDetail, type Status, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
 import { Episodes } from './Episodes.tsx';
@@ -32,6 +32,7 @@ export function Browser({ list, reload }: Props) {
   const [newTopic, setNewTopic] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [onlyFav, setOnlyFav] = useState(false);
+  const [onlyOngoing, setOnlyOngoing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [placing, setPlacing] = useState<{ work: Work; mode: 'copy' | 'move' } | null>(null);
   const navigate = useNavigate();
@@ -50,7 +51,10 @@ export function Browser({ list, reload }: Props) {
   // um conjunto aparece nos favoritos se ele ou algo dentro dele for favorito
   const hasFav = (w: Work): boolean => w.fav || (tree.get(w.id)?.some(hasFav) ?? false);
   const favorites = matching.filter(hasFav);
-  const visible = (onlyFav ? favorites : matching).filter((w) => !status || effectiveStatus(w, tree) === status);
+  const ongoing = matching.filter((w) => isOngoing(w, tree));
+  const visible = (onlyFav ? favorites : matching).filter(
+    (w) => (!status || effectiveStatus(w, tree) === status) && (!onlyOngoing || isOngoing(w, tree)),
+  );
 
   async function act(request: () => Promise<unknown>) {
     setError('');
@@ -158,6 +162,9 @@ export function Browser({ list, reload }: Props) {
             <Menu label="Opções da obra" className="icon" button={<Icon name="more" />}>
               <button onClick={() => setForm({ work: null, parent: open })}>Adicionar item dentro</button>
               <button onClick={() => setForm({ work: open, parent: path.at(-2) ?? null })}>Editar</button>
+              <button onClick={() => act(() => api('PATCH', `/works/${open.id}`, { ongoing: !open.ongoing }))}>
+                {open.ongoing ? 'Desmarcar em lançamento' : 'Marcar em lançamento'}
+              </button>
               <button onClick={() => setPlacing({ work: open, mode: 'copy' })}>Copiar para...</button>
               <button onClick={() => setPlacing({ work: open, mode: 'move' })}>Mover para...</button>
               <button onClick={() => act(() => api('PATCH', `/works/${open.id}`, { isPublic: !open.isPublic }))}>
@@ -176,6 +183,7 @@ export function Browser({ list, reload }: Props) {
             <h2>{open.title}</h2>
             <p className="tags">
               {[open.year, ...open.tags].filter(Boolean).map((t) => <span key={String(t)}>{t}</span>)}
+              {isOngoing(open, tree) && <span>Em lançamento</span>}
               {reload && open.isPublic && <span title="Outras pessoas podem ver e adicionar">Público</span>}
             </p>
             {children.length > 0 && (
@@ -231,6 +239,9 @@ export function Browser({ list, reload }: Props) {
           <div className="chips" role="group" aria-label="Filtrar">
             <button aria-pressed={!status} onClick={() => setStatus('')}>Tudo <b>{matching.length}</b></button>
             <button aria-pressed={onlyFav} onClick={() => setOnlyFav(!onlyFav)}><Icon name="star" size={14} />Favoritos <b>{favorites.length}</b></button>
+            {(ongoing.length > 0 || onlyOngoing) && (
+              <button aria-pressed={onlyOngoing} onClick={() => setOnlyOngoing(!onlyOngoing)}>Em lançamento <b>{ongoing.length}</b></button>
+            )}
             {statuses.map(([k, v]) => {
               const count = matching.filter((w) => effectiveStatus(w, tree) === k).length;
               return count > 0 || status === k ? (

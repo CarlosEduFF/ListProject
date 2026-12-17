@@ -65,6 +65,8 @@ const SCHEMA = `
   ALTER TABLE works ADD COLUMN IF NOT EXISTS fav BOOLEAN NOT NULL DEFAULT FALSE;
   -- público: outras pessoas podem ver a obra (com o que está dentro) e copiar para a lista delas
   ALTER TABLE works ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
+  -- em lançamento: ainda saem episódios ou capítulos, mesmo com tudo em dia
+  ALTER TABLE works ADD COLUMN IF NOT EXISTS ongoing BOOLEAN NOT NULL DEFAULT FALSE;
   -- lista pública: aparece no Explorar, com tudo o que tiver dentro
   ALTER TABLE lists ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE;
   CREATE INDEX IF NOT EXISTS lists_user ON lists(user_id);
@@ -129,6 +131,7 @@ export interface NewWork {
   epSeen?: number[];
   showEps?: boolean;
   fav?: boolean;
+  ongoing?: boolean;
 }
 
 /** Grava muitas obras num comando só (importar e copiar listas sem uma ida ao banco por item). */
@@ -155,14 +158,15 @@ export async function insertWorks(q: Queryable, works: NewWork[]) {
     ep_seen: JSON.stringify(w.epSeen ?? []),
     show_eps: w.showEps ?? true,
     fav: w.fav ?? false,
+    ongoing: w.ongoing ?? false,
   }));
   await q.query(
     `INSERT INTO works (id, topic_id, parent_id, section, title, year, image_url, synopsis, status, tags,
-                        ep_first, ep_last, ep_seen, show_eps, fav)
+                        ep_first, ep_last, ep_seen, show_eps, fav, ongoing)
      SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(
        id int, topic_id int, parent_id int, section text, title text, year int,
        image_url text, synopsis text, status text, tags text,
-       ep_first int, ep_last int, ep_seen text, show_eps boolean, fav boolean)`,
+       ep_first int, ep_last int, ep_seen text, show_eps boolean, fav boolean, ongoing boolean)`,
     [JSON.stringify(records)]);
   return ids;
 }

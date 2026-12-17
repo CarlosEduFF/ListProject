@@ -21,6 +21,11 @@ export function effectiveStatus(work: Work, children: Children): Status {
   return items.some((w) => w.status === 'want') ? 'want' : 'none';
 }
 
+/** Em lançamento: a própria obra ou algo dentro dela. */
+export function isOngoing(work: Work, children: Children): boolean {
+  return work.ongoing || (children.get(work.id)?.some((c) => isOngoing(c, children)) ?? false);
+}
+
 /** Episódios vistos: obra assistida vale por todos. */
 export function seenEpisodes(work: Work): Set<number> {
   if (work.epFirst === null || work.epLast === null) return new Set();

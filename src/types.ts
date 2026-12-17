@@ -36,6 +36,8 @@ export interface Work {
   epSeen: number[];
   showEps: boolean;
   isPublic: boolean;
+  /** ainda está sendo lançada */
+  ongoing: boolean;
 }
 
 /** Obra que outra pessoa deixou pública. */

@@ -78,6 +78,7 @@ function workFields(body: Record<string, unknown>) {
   if (typeof first === 'number' && typeof last === 'number' && (last < first || last - first >= 3000))
     throw new HttpError(400, 'A faixa de episódios precisa ir do menor para o maior, com até 3000 episódios.');
   if ('fav' in body) out.fav = body.fav === true;
+  if ('ongoing' in body) out.ongoing = body.ongoing === true;
   if ('isPublic' in body) out.is_public = body.isPublic === true;
   if ('showEpisodes' in body) out.show_eps = body.showEpisodes === true;
   if ('status' in body) {
@@ -137,10 +138,10 @@ export function createApp(db: Db, distDir?: string) {
     const rows = await all<{
       id: number; topicId: number; parentId: number | null; section: string; title: string; year: number | null;
       imageUrl: string; synopsis: string; status: string; tags: string;
-      epFirst: number | null; epLast: number | null; epSeen: string; showEps: boolean; fav: boolean; isPublic: boolean;
+      epFirst: number | null; epLast: number | null; epSeen: string; showEps: boolean; fav: boolean; isPublic: boolean; ongoing: boolean;
     }>(
       `SELECT w.id, w.topic_id AS "topicId", w.parent_id AS "parentId", w.section, w.title, w.year,
-              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags, w.fav, w.is_public AS "isPublic",
+              w.image_url AS "imageUrl", w.synopsis, w.status, w.tags, w.fav, w.is_public AS "isPublic", w.ongoing,
               w.ep_first AS "epFirst", w.ep_last AS "epLast", w.ep_seen AS "epSeen", w.show_eps AS "showEps"
        FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = $1 ORDER BY w.id`, listId);
     return { topics, works: rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[], epSeen: JSON.parse(w.epSeen) as number[] })) };

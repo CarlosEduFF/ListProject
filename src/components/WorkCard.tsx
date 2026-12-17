@@ -1,4 +1,4 @@
-import { effectiveStatus, leaves, seenEpisodes, type Children } from '../tree.ts';
+import { effectiveStatus, isOngoing, leaves, seenEpisodes, type Children } from '../tree.ts';
 import type { Wording, Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
 import { Icon } from './Icons.tsx';
@@ -30,6 +30,7 @@ export function WorkCard({ work, tree, words, onOpen, onToggle, onFav }: Props) 
         <button className="card-open" onClick={() => onOpen(work)} aria-label={`Abrir ${work.title}`}>
           <Cover src={work.imageUrl} title={work.title} />
         </button>
+        {isOngoing(work, tree) && <span className="pill ongoing">Em lançamento</span>}
         <div className="badges">
           {onToggle ? (
             <button className="seen" aria-pressed={done} aria-label={`${words.status.done}: ${work.title}`}

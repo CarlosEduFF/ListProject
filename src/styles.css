@@ -187,6 +187,7 @@ label.inline input { width: auto; }
 .lang { padding: .05rem .45rem; border-radius: 99px; background: rgb(10 14 28 / .8); color: #fff; font-size: .75rem; font-weight: 700; }
 .pill { position: absolute; left: .5rem; bottom: .5rem; padding: .1rem .6rem; border-radius: 99px; font-size: .8rem; font-weight: 700; color: #fff; background: #2846c8; pointer-events: none; }
 .pill.want { background: #8a5800; }
+.pill.ongoing { top: .5rem; bottom: auto; background: #a3286a; }
 .card strong { line-height: 1.25; overflow-wrap: anywhere; cursor: pointer; }
 .card > small { color: var(--muted); }
 .cover { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--raised); }
