@@ -1,5 +1,5 @@
 import { effectiveStatus, leaves, seenEpisodes, type Children } from '../tree.ts';
-import { STATUS_LABEL, type Work } from '../types.ts';
+import type { Wording, Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
 import { Icon } from './Icons.tsx';
 import { Segments } from './Segments.tsx';
@@ -7,6 +7,7 @@ import { Segments } from './Segments.tsx';
 interface Props {
   work: Work;
   tree: Children;
+  words: Wording;
   onOpen: (work: Work) => void;
   onToggle?: (work: Work) => void;
   onFav?: (work: Work) => void;
@@ -15,14 +16,14 @@ interface Props {
 /** Tags de idioma viram o selo curto embaixo do botão de visto. */
 const LANGUAGE: Record<string, string> = { Dublado: 'Dub', Legendado: 'Leg' };
 
-export function WorkCard({ work, tree, onOpen, onToggle, onFav }: Props) {
+export function WorkCard({ work, tree, words, onOpen, onToggle, onFav }: Props) {
   const status = effectiveStatus(work, tree);
   const isSet = tree.has(work.id);
   const items = leaves(work, tree);
   const done = status === 'done';
   const others = work.tags.filter((t) => !LANGUAGE[t]).slice(0, 2);
   const episodes = !isSet && work.showEps && work.epFirst !== null && work.epLast !== null
-    ? `${seenEpisodes(work).size}/${work.epLast - work.epFirst + 1} eps` : null;
+    ? `${seenEpisodes(work).size}/${work.epLast - work.epFirst + 1} ${words.short}` : null;
   return (
     <li className={`card ${status}`}>
       <div className="art">
@@ -31,12 +32,12 @@ export function WorkCard({ work, tree, onOpen, onToggle, onFav }: Props) {
         </button>
         <div className="badges">
           {onToggle ? (
-            <button className="seen" aria-pressed={done} aria-label={`Assistido: ${work.title}`}
-              title={done ? 'Marcar como não assistido' : 'Marcar como assistido'} onClick={() => onToggle(work)}>
+            <button className="seen" aria-pressed={done} aria-label={`${words.status.done}: ${work.title}`}
+              title={`Marcar como ${words.status[done ? 'none' : 'done'].toLowerCase()}`} onClick={() => onToggle(work)}>
               <Icon name="check" />
             </button>
           ) : (
-            done && <span className="seen" aria-pressed="true" title="Assistido"><Icon name="check" /></span>
+            done && <span className="seen" aria-pressed="true" title={words.status.done}><Icon name="check" /></span>
           )}
           {onFav ? (
             <button className="star" aria-pressed={work.fav} aria-label={`Favorito: ${work.title}`}
@@ -48,9 +49,9 @@ export function WorkCard({ work, tree, onOpen, onToggle, onFav }: Props) {
           )}
           {work.tags.filter((t) => LANGUAGE[t]).map((t) => <span key={t} className="lang" title={t}>{LANGUAGE[t]}</span>)}
         </div>
-        {(status === 'doing' || status === 'want') && <span className={`pill ${status}`}>{STATUS_LABEL[status]}</span>}
+        {(status === 'doing' || status === 'want') && <span className={`pill ${status}`}>{words.status[status]}</span>}
       </div>
-      {isSet && <Segments items={items} />}
+      {isSet && <Segments items={items} label={words.done} />}
       <strong onClick={() => onOpen(work)}>{work.title}</strong>
       <small>{[work.year, isSet ? `${items.length} itens` : episodes, ...others].filter(Boolean).join(', ')}</small>
     </li>

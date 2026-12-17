@@ -74,7 +74,7 @@ export function Account({ user, onUser, onLogout }: { user: User; onUser: (u: Us
         <dl className="stats">
           <div><dt>Listas</dt><dd>{stats.lists}</dd></div>
           <div><dt>Itens</dt><dd>{stats.total}</dd></div>
-          <div><dt>Assistidos</dt><dd>{stats.done}</dd></div>
+          <div><dt>Concluídos</dt><dd>{stats.done}</dd></div>
         </dl>
       )}
 

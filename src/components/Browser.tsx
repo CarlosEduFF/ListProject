@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { BackButton } from './BackButton.tsx';
 import { byParent, effectiveStatus, leaves } from '../tree.ts';
-import { STATUS_LABEL, type ListDetail, type Status, type Work } from '../types.ts';
+import { wording, type ListDetail, type Status, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
 import { Episodes } from './Episodes.tsx';
 import { Icon } from './Icons.tsx';
@@ -22,8 +22,6 @@ interface Props {
   reload?: () => Promise<unknown>;
 }
 
-const STATUSES = Object.entries(STATUS_LABEL) as [Status, string][];
-
 /** Tópicos, grade de obras e a tela de um conjunto. */
 export function Browser({ list, reload }: Props) {
   const [params, setParams] = useSearchParams();
@@ -41,6 +39,8 @@ export function Browser({ list, reload }: Props) {
   const tree = byParent(list.works);
   const open = list.works.find((w) => w.id === Number(params.get('obra')));
   const topic = list.topics.find((t) => t.id === (open?.topicId ?? Number(params.get('topico')))) ?? list.topics[0];
+  const words = wording(topic?.name);
+  const statuses = Object.entries(words.status) as [Status, string][];
   const roots = (tree.get(null) ?? []).filter((w) => w.topicId === topic?.id);
   const topicItems = roots.flatMap((w) => leaves(w, tree));
   const tags = [...new Set(list.works.filter((w) => w.topicId === topic?.id).flatMap((w) => w.tags))].sort();
@@ -100,7 +100,7 @@ export function Browser({ list, reload }: Props) {
 
   const grid = (works: Work[]) => (
     <ul className="grid">
-      {works.map((w) => <WorkCard key={w.id} work={w} tree={tree} onOpen={show} onToggle={toggle} onFav={favorite} />)}
+      {works.map((w) => <WorkCard key={w.id} work={w} tree={tree} words={words} onOpen={show} onToggle={toggle} onFav={favorite} />)}
     </ul>
   );
 
@@ -165,7 +165,7 @@ export function Browser({ list, reload }: Props) {
               </button>
               {withEpisodes.length > 0 && (
                 <button onClick={() => act(() => api('POST', `/works/${open.id}/show-episodes`, { show: !showing }))}>
-                  {showing ? 'Ocultar episódios' : 'Mostrar episódios'}
+                  {`${showing ? 'Ocultar' : 'Mostrar'} ${words.episodes.toLowerCase()}`}
                 </button>
               )}
               <button className="danger" onClick={() => removeWork(open)}>Excluir</button>
@@ -180,8 +180,8 @@ export function Browser({ list, reload }: Props) {
             </p>
             {children.length > 0 && (
               <div className="progress">
-                <Segments items={items} />
-                {items.filter((w) => w.status === 'done').length} de {items.length} assistidos
+                <Segments items={items} label={words.done} />
+                {items.filter((w) => w.status === 'done').length} de {items.length} {words.done}
               </div>
             )}
             <Synopsis key={open.id} text={open.synopsis} />
@@ -189,7 +189,7 @@ export function Browser({ list, reload }: Props) {
               <div className="row">
                 <select aria-label={children.length > 0 ? 'Marcar tudo como' : 'Marcar como'} value={effectiveStatus(open, tree)}
                   onChange={(e) => mark(open, e.target.value as Status)}>
-                  {STATUSES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {statuses.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
                 <button aria-pressed={open.fav} className="fav-button" onClick={() => favorite?.(open)}>
                   <Icon name="star" />{open.fav ? 'Favorito' : 'Favoritar'}
@@ -198,7 +198,7 @@ export function Browser({ list, reload }: Props) {
             )}
           </div>
         </header>
-        {open.showEps && <Episodes key={open.id} work={open} reload={reload} onError={setError} />}
+        {open.showEps && <Episodes key={open.id} words={words} work={open} reload={reload} onError={setError} />}
         {grouped(children, open.id, 'Itens')}
       </article>
     );
@@ -231,14 +231,14 @@ export function Browser({ list, reload }: Props) {
           <div className="chips" role="group" aria-label="Filtrar">
             <button aria-pressed={!status} onClick={() => setStatus('')}>Tudo <b>{matching.length}</b></button>
             <button aria-pressed={onlyFav} onClick={() => setOnlyFav(!onlyFav)}><Icon name="star" size={14} />Favoritos <b>{favorites.length}</b></button>
-            {STATUSES.map(([k, v]) => {
+            {statuses.map(([k, v]) => {
               const count = matching.filter((w) => effectiveStatus(w, tree) === k).length;
               return count > 0 || status === k ? (
                 <button key={k} aria-pressed={status === k} onClick={() => setStatus(status === k ? '' : k)}>{v} <b>{count}</b></button>
               ) : null;
             })}
           </div>
-          <Progress done={topicItems.filter((w) => w.status === 'done').length} total={topicItems.length} />
+          <Progress done={topicItems.filter((w) => w.status === 'done').length} total={topicItems.length} label={words.done} />
         </div>
         {visible.length > 0 ? (visible.some((w) => w.section) ? grouped(visible, null, 'Sem grupo') : grid(visible)) : (
           <p className="empty">
@@ -292,6 +292,7 @@ export function Browser({ list, reload }: Props) {
       {form && topic && (
         <WorkForm
           topicId={topic.id}
+          words={words}
           parent={form.parent}
           work={form.work}
           sections={list.works.filter((w) => w.topicId === topic.id && w.parentId === (form.parent?.id ?? null) && w.section).map((w) => w.section)}

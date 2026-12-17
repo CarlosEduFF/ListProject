@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
-import { STATUS_LABEL, type Status, type Work } from '../types.ts';
+import type { Status, Wording, Work } from '../types.ts';
 import { searchWiki, type WikiResult } from '../wiki.ts';
 import { Cover } from './Cover.tsx';
 import { PhotoPreview } from './PhotoPreview.tsx';
@@ -8,6 +8,7 @@ import { SectionPicker } from './SectionPicker.tsx';
 
 interface Props {
   topicId: number;
+  words: Wording;
   parent: Work | null;
   /** obra em edição; sem ela o formulário cria uma nova */
   work: Work | null;
@@ -16,7 +17,7 @@ interface Props {
   onSaved: () => void;
 }
 
-export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: Props) {
+export function WorkForm({ topicId, words, parent, work, sections, onClose, onSaved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [fields, setFields] = useState({
     title: work?.title ?? '',
@@ -128,18 +129,18 @@ export function WorkForm({ topicId, parent, work, sections, onClose, onSaved }: 
           <label>
             Status
             <select value={fields.status} onChange={set('status')}>
-              {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {Object.entries(words.status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
         </div>
         <SectionPicker value={fields.section} onChange={(section) => setFields((f) => ({ ...f, section }))} existing={sections} insideSet={!!parent} />
         <fieldset>
-          <legend>Episódios</legend>
+          <legend>{words.episodes}</legend>
           <div className="row">
-            <label>Do episódio<input type="number" min={1} max={100000} placeholder="1" value={fields.epFirst} onChange={set('epFirst')} /></label>
+            <label>Do {words.episode.toLowerCase()}<input type="number" min={1} max={100000} placeholder="1" value={fields.epFirst} onChange={set('epFirst')} /></label>
             <label>Até o<input type="number" min={1} max={100000} placeholder="12" value={fields.epLast} onChange={set('epLast')} /></label>
           </div>
-          <label className="inline"><input type="checkbox" checked={showEpisodes} onChange={(e) => setShowEpisodes(e.target.checked)} />Mostrar os episódios na tela da obra</label>
+          <label className="inline"><input type="checkbox" checked={showEpisodes} onChange={(e) => setShowEpisodes(e.target.checked)} />Mostrar os {words.episodes.toLowerCase()} na tela da obra</label>
         </fieldset>
         <label>Link da foto<input inputMode="url" placeholder="https://..." maxLength={1000} value={fields.imageUrl} onChange={set('imageUrl')} /></label>
         <PhotoPreview src={fields.imageUrl.trim()}

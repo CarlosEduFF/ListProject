@@ -7,6 +7,18 @@ export const STATUS_LABEL: Record<Status, string> = {
   none: 'Não assistido',
 };
 
+/** Palavras da tela conforme o tópico: mangá e livro se lê, o resto se assiste. */
+export function wording(topic = '') {
+  return /mang[aá]|manhwa|manhua|livro|novel|quadrinho|\bhqs?\b|comic/i.test(topic)
+    ? {
+        status: { done: 'Lido', doing: 'Lendo', want: 'Vou ler', none: 'Não lido' } as Record<Status, string>,
+        done: 'lidos', seen: 'lido', unseen: 'não lido', episode: 'Capítulo', episodes: 'Capítulos', short: 'caps',
+      }
+    : { status: STATUS_LABEL, done: 'assistidos', seen: 'visto', unseen: 'não visto', episode: 'Episódio', episodes: 'Episódios', short: 'eps' };
+}
+
+export type Wording = ReturnType<typeof wording>;
+
 export interface Work {
   id: number;
   topicId: number;

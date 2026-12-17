@@ -93,7 +93,7 @@ export function PlaceWork({ list, work, mode, onClose, onDone }: Props) {
       <form onSubmit={submit}>
         <h2 id="place-title">{verb} "{work.title}"</h2>
         <p className="muted">
-          {mode === 'move' ? 'A obra vai com as marcações dela.' : 'A cópia vem sem marcação de assistido e sem favorito.'}
+          {mode === 'move' ? 'A obra vai com as marcações dela.' : 'A cópia vem sem marcações e sem favorito.'}
         </p>
         <label>
           Lista

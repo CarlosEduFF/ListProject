@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { seenEpisodes } from '../tree.ts';
-import type { Work } from '../types.ts';
+import type { Wording, Work } from '../types.ts';
 
 interface Props {
   work: Work;
+  words: Wording;
   /** ausente = somente leitura */
   reload?: () => Promise<unknown>;
   onError: (message: string) => void;
 }
 
 /** Um botão por episódio. O clique aparece na hora; o envio vai em fila. */
-export function Episodes({ work, reload, onError }: Props) {
+export function Episodes({ work, words, reload, onError }: Props) {
   const [seen, setSeen] = useState(() => seenEpisodes(work));
   const queue = useRef(Promise.resolve());
   const waiting = useRef(0);
@@ -45,12 +46,12 @@ export function Episodes({ work, reload, onError }: Props) {
 
   return (
     <section>
-      <h3>Episódios <small className="muted">{seen.size} de {numbers.length} vistos</small></h3>
+      <h3>{words.episodes} <small className="muted">{seen.size} de {numbers.length} {words.seen}s</small></h3>
       <ul className="episodes">
         {numbers.map((n) => (
           <li key={n}>
             <button aria-pressed={seen.has(n)} disabled={!reload} onClick={() => toggle(n)}
-              title={seen.has(n) ? `Episódio ${n}: visto` : `Episódio ${n}: não visto`}>
+              title={`${words.episode} ${n}: ${seen.has(n) ? words.seen : words.unseen}`}>
               {n}
             </button>
           </li>
