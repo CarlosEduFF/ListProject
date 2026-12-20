@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { checkPassword, currentUser, endSession, hashPassword, startSession } from './auth.ts';
+import { API_TOKEN_PREFIX, checkPassword, currentUser, endSession, hashPassword, sessionUser, sha, startSession } from './auth.ts';
 import { insertWorks, type Db, type Param } from './db.ts';
 import { findImage } from './find-image.ts';
+import { openapi } from './openapi.ts';
 
 class HttpError extends Error {
   status: number;
@@ -294,6 +295,83 @@ export function createApp(db: Db, distDir?: string) {
     await setPassword(me.id, next);
     await startSession(db, res, me.id); // este aparelho continua conectado
     res.status(204).end();
+  });
+
+  /* ---------- chaves de API ---------- */
+
+  // criar e apagar chaves só pelo navegador: uma chave não cria outras chaves
+  async function webUser(req: Request) {
+    const u = await sessionUser(db, req);
+    if (!u) throw new HttpError(401, 'Entre na sua conta para continuar.');
+    return u;
+  }
+
+  app.get('/api/me/tokens', async (req, res) => {
+    const me = await webUser(req);
+    res.json(await all(
+      'SELECT id, name, created_at AS "createdAt", last_used AS "lastUsed" FROM api_tokens WHERE user_id = $1 ORDER BY id', me.id));
+  });
+
+  app.post('/api/me/tokens', async (req, res) => {
+    const me = await webUser(req);
+    const name = text(req.body.name, 'nome da chave', 40);
+    if ((await one<{ n: number }>('SELECT COUNT(*)::int AS n FROM api_tokens WHERE user_id = $1', me.id))!.n >= 10)
+      throw new HttpError(400, 'Você já tem 10 chaves. Apague alguma antes de criar outra.');
+    const token = API_TOKEN_PREFIX + randomBytes(24).toString('hex');
+    const id = await insert('INSERT INTO api_tokens (user_id, name, token_hash, created_at) VALUES ($1, $2, $3, $4)', me.id, name, sha(token), Date.now());
+    // a chave só aparece agora; no banco fica apenas o resumo
+    res.status(201).json({ id, name, token });
+  });
+
+  app.delete('/api/me/tokens/:id', async (req, res) => {
+    const me = await webUser(req);
+    await run('DELETE FROM api_tokens WHERE id = $1 AND user_id = $2', toId(req.params.id), me.id);
+    res.status(204).end();
+  });
+
+  app.get('/api/openapi.json', (req, res) => {
+    res.json(openapi(`${req.protocol}://${req.get('host')}`));
+  });
+
+  /** Atalho para IAs e scripts: tudo pelo nome, sem precisar de ids. Cria lista e tópico se faltarem. */
+  app.post('/api/works', async (req, res) => {
+    const me = await user(req);
+    const listName = text(req.body.list, 'lista', 80);
+    const topicName = text(req.body.topic ?? 'Geral', 'tópico', 60);
+    const title = text(req.body.title, 'título', 200);
+    const parentTitle = text(req.body.parent, 'parent', 200, false);
+    const fields = workFields(req.body);
+    delete fields.title;
+    const placed = await db.tx(async (q) => {
+      const find = async <T>(sql: string, args: Param[]) => (await q.query<T>(sql, args))[0];
+      const make = async (sql: string, args: Param[]) => (await q.query<{ id: number }>(sql + ' RETURNING id', args))[0].id;
+      let list = await find<{ id: number; title: string }>('SELECT id, title FROM lists WHERE user_id = $1 AND lower(title) = lower($2) ORDER BY id LIMIT 1', [me.id, listName]);
+      const newList = !list;
+      list ??= { id: await make('INSERT INTO lists (user_id, title) VALUES ($1, $2)', [me.id, listName]), title: listName };
+      let topic = await find<{ id: number; name: string }>('SELECT id, name FROM topics WHERE list_id = $1 AND lower(name) = lower($2) ORDER BY id LIMIT 1', [list.id, topicName]);
+      const newTopic = !topic;
+      topic ??= { id: await make('INSERT INTO topics (list_id, name) VALUES ($1, $2)', [list.id, topicName]), name: topicName };
+      let parentId: number | null = null;
+      if (parentTitle) {
+        parentId = (await find<{ id: number }>('SELECT id FROM works WHERE topic_id = $1 AND lower(title) = lower($2) ORDER BY id LIMIT 1', [topic.id, parentTitle]))?.id ?? null;
+        if (!parentId) throw new HttpError(400, `Não achei "${parentTitle}" no tópico "${topic.name}" para ser o conjunto. Adicione-o antes.`);
+      }
+      const existing = await find<{ id: number }>(
+        'SELECT id FROM works WHERE topic_id = $1 AND parent_id IS NOT DISTINCT FROM $2::int AND lower(title) = lower($3) ORDER BY id LIMIT 1', [topic.id, parentId, title]);
+      let id: number;
+      if (existing) {
+        id = existing.id;
+        if ('status' in fields && fields.status !== 'doing') await q.query("UPDATE works SET ep_seen = '[]' WHERE id = $1", [id]);
+        const cols = Object.keys(fields);
+        if (cols.length) await q.query(`UPDATE works SET ${cols.map((c, i) => `${c} = $${i + 1}`).join()} WHERE id = $${cols.length + 1}`, [...Object.values(fields), id]);
+      } else {
+        const all = { ...fields, title, topic_id: topic.id, parent_id: parentId };
+        const cols = Object.keys(all);
+        id = await make(`INSERT INTO works (${cols.join()}) VALUES (${cols.map((_, i) => `$${i + 1}`).join()})`, Object.values(all));
+      }
+      return { id, existed: !!existing, list: { id: list.id, title: list.title, created: newList }, topic: { id: topic.id, name: topic.name, created: newTopic } };
+    });
+    res.status(placed.existed ? 200 : 201).json(placed);
   });
 
   /* ---------- listas e tópicos ---------- */
