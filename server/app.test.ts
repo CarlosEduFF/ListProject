@@ -299,3 +299,47 @@ test('marcação de em lançamento é salva e acompanha a cópia', async (t) => 
   await ivo('POST', `/works/${work}/duplicate`);
   assert.deepEqual(await flags(), [true, true]);
 });
+
+test('chave de API: criar obra pelo nome, atualizar e exportar', async () => {
+  const eva = client();
+  await eva('POST', '/auth/register', { name: 'Eva', email: 'eva@ex.com', password: 'segredo123', word: 'palavra-eva' });
+  assert.equal((await eva('POST', '/me/tokens', { name: '' })).status, 400);
+  const { token, id: tokenId } = (await eva('POST', '/me/tokens', { name: 'Minha IA' })).body;
+  assert.match(token, /^est_[a-f0-9]{48}$/);
+  assert.equal(JSON.stringify((await eva('GET', '/me/tokens')).body).includes(token), false); // a chave não volta a aparecer
+
+  const bot = async (method: string, path: string, body?: object, key = token) => {
+    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: body && JSON.stringify(body) });
+    return { status: res.status, body: res.status === 204 ? null : await res.json() };
+  };
+  assert.equal((await bot('GET', '/lists', undefined, 'est_' + '0'.repeat(48))).status, 401);
+  assert.equal((await bot('POST', '/me/tokens', { name: 'outra' })).status, 401); // chave não cria chaves
+
+  const first = await bot('POST', '/works', { list: 'Animes', topic: 'Séries', title: 'Naruto', status: 'want', year: 2002 });
+  assert.equal(first.status, 201);
+  assert.deepEqual([first.body.list.created, first.body.topic.created], [true, true]);
+  const again = await bot('POST', '/works', { list: 'animes', topic: 'séries', title: 'NARUTO', status: 'done' });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.id, first.body.id);
+  assert.equal((await bot('POST', '/works', { list: 'Animes', topic: 'Séries', title: 'Temporada 1', parent: 'Naruto', epFirst: 1, epLast: 3 })).status, 201);
+  assert.equal((await bot('POST', '/works', { list: 'Animes', topic: 'Séries', title: 'X', parent: 'Não existe' })).status, 400);
+  assert.equal((await bot('POST', '/works', { list: 'Animes', title: 'Y', status: 'quase' })).status, 400);
+
+  const lists = (await bot('GET', '/lists')).body;
+  assert.equal(lists.length, 1);
+  const listId = lists[0].id;
+  const json = JSON.parse(await (await fetch(`${base}/lists/${listId}/export.json`, { headers: { authorization: `Bearer ${token}` } })).text());
+  assert.equal(json.list.topics[0].works[0].title, 'Naruto');
+  assert.equal(json.list.topics[0].works[0].status, 'done');
+  assert.equal(json.list.topics[0].works[0].inside[0].title, 'Temporada 1');
+
+  const docx = await fetch(`${base}/lists/${listId}/export.docx`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(docx.status, 200);
+  assert.equal(Buffer.from(await docx.arrayBuffer()).subarray(0, 2).toString(), 'PK'); // .docx é um zip
+
+  assert.equal((await eva('GET', '/lists/999999/export.json')).status, 404);
+
+  assert.equal((await eva('DELETE', `/me/tokens/${tokenId}`)).status, 204);
+  assert.equal((await bot('GET', '/lists')).status, 401);
+  assert.equal((await fetch(base + '/openapi.json')).status, 200);
+});
