@@ -300,7 +300,7 @@ test('marcação de em lançamento é salva e acompanha a cópia', async (t) => 
   assert.deepEqual(await flags(), [true, true]);
 });
 
-test('chave de API: criar obra pelo nome e atualizar', async () => {
+test('chave de API: criar obra pelo nome, atualizar e exportar', async () => {
   const eva = client();
   await eva('POST', '/auth/register', { name: 'Eva', email: 'eva@ex.com', password: 'segredo123', word: 'palavra-eva' });
   assert.equal((await eva('POST', '/me/tokens', { name: '' })).status, 400);
@@ -328,6 +328,17 @@ test('chave de API: criar obra pelo nome e atualizar', async () => {
   const lists = (await bot('GET', '/lists')).body;
   assert.equal(lists.length, 1);
   const listId = lists[0].id;
+  const json = JSON.parse(await (await fetch(`${base}/lists/${listId}/export.json`, { headers: { authorization: `Bearer ${token}` } })).text());
+  assert.equal(json.list.topics[0].works[0].title, 'Naruto');
+  assert.equal(json.list.topics[0].works[0].status, 'done');
+  assert.equal(json.list.topics[0].works[0].inside[0].title, 'Temporada 1');
+
+  const docx = await fetch(`${base}/lists/${listId}/export.docx`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(docx.status, 200);
+  assert.equal(Buffer.from(await docx.arrayBuffer()).subarray(0, 2).toString(), 'PK'); // .docx é um zip
+
+  assert.equal((await eva('GET', '/lists/999999/export.json')).status, 404);
+
   assert.equal((await eva('DELETE', `/me/tokens/${tokenId}`)).status, 204);
   assert.equal((await bot('GET', '/lists')).status, 401);
   assert.equal((await fetch(base + '/openapi.json')).status, 200);

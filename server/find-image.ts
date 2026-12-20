@@ -98,3 +98,35 @@ export async function findImage(address: string, blocked: Guard = isInternal): P
     return null; // fora do ar, recusado, demorou demais: para quem usa é a mesma coisa
   }
 }
+
+/** Baixa uma imagem (só IPs públicos, com limite de tamanho); null se não der. */
+export async function fetchImage(address: string, max = 3_000_000, blocked: Guard = isInternal): Promise<Buffer | null> {
+  const signal = AbortSignal.timeout(7000);
+  try {
+    let url = new URL(address);
+    for (let hop = 0; hop < 4; hop++) {
+      const res = await get(url, blocked, signal);
+      try {
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400 && res.headers.location) {
+          url = new URL(res.headers.location, url);
+          continue;
+        }
+        if (status !== 200 || !(res.headers['content-type'] ?? '').startsWith('image/')) return null;
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of res) {
+          size += (chunk as Buffer).length;
+          if (size > max) return null;
+          chunks.push(chunk as Buffer);
+        }
+        return Buffer.concat(chunks);
+      } finally {
+        res.destroy();
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

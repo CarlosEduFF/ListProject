@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { API_TOKEN_PREFIX, checkPassword, currentUser, endSession, hashPassword, sessionUser, sha, startSession } from './auth.ts';
 import { insertWorks, type Db, type Param } from './db.ts';
+import { exportDocx, exportJson } from './export.ts';
 import { findImage } from './find-image.ts';
 import { openapi } from './openapi.ts';
+import type { Work } from '../src/types.ts';
 
 class HttpError extends Error {
   status: number;
@@ -372,6 +374,30 @@ export function createApp(db: Db, distDir?: string) {
       return { id, existed: !!existing, list: { id: list.id, title: list.title, created: newList }, topic: { id: topic.id, name: topic.name, created: newTopic } };
     });
     res.status(placed.existed ? 200 : 201).json(placed);
+  });
+
+  /* ---------- exportar ---------- */
+
+  const capasDirs = [...(distDir ? [join(distDir, 'capas')] : []), join(import.meta.dirname, '..', 'public', 'capas')];
+
+  async function exportable(req: Request) {
+    const list = await ownList(req, req.params.id);
+    const me = await user(req);
+    const content = await listContent(list.id);
+    return { title: list.title, owner: me.name, topics: content.topics, works: content.works as Work[] };
+  }
+  const fileName = (title: string) => title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'lista';
+
+  app.get('/api/lists/:id/export.json', async (req, res) => {
+    const data = await exportable(req);
+    res.attachment(`${fileName(data.title)}.json`).type('application/json').send(JSON.stringify(exportJson(data), null, 2));
+  });
+
+  app.get('/api/lists/:id/export.docx', async (req, res) => {
+    const data = await exportable(req);
+    res.attachment(`${fileName(data.title)}.docx`)
+      .type('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+      .send(await exportDocx(data, capasDirs));
   });
 
   /* ---------- listas e tópicos ---------- */

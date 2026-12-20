@@ -70,6 +70,8 @@ export function List() {
         <Menu label="Opções da lista" className="icon" button={<Icon name="more" />}>
           <button onClick={rename}>Renomear lista</button>
           <button onClick={duplicate}>Duplicar lista</button>
+          <a href={`/api/lists/${list.id}/export.docx`} download><Icon name="download" />Exportar em Word</a>
+          <a href={`/api/lists/${list.id}/export.json`} download><Icon name="download" />Exportar em JSON</a>
           <button onClick={togglePublic}>{list.isPublic ? 'Tornar lista privada' : 'Tornar lista pública'}</button>
           <button className="danger" onClick={remove}>Excluir lista</button>
         </Menu>
