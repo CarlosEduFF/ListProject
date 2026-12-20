@@ -25,6 +25,11 @@ Sem `DATABASE_URL`, o app usa um Postgres embutido em `data/pg` (não rode dois 
 
 O plano grátis do Render hiberna quando fica sem acesso; a primeira visita depois disso demora.
 
+## Exportar e API
+
+- Na lista, menu **⋯ > Exportar em Word** (com capa e as capas das obras) ou **Exportar em JSON**.
+- Aba **Endpoint**: cria chaves de API e mostra como uma IA ou script adiciona obras (`POST /api/works`, tudo pelo nome da lista e do tópico). A descrição OpenAPI fica em `/api/openapi.json`.
+
 ## Recuperação de senha
 
 Sem e-mail: cada pessoa define uma palavra secreta ao criar a conta (ou em *Minha conta*). Em *Esqueci minha senha* ela informa o e-mail, a palavra e a senha nova. Quem perder a senha e a palavra não recupera a conta sozinho.
