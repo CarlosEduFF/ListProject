@@ -311,7 +311,7 @@ export function createApp(db: Db, distDir?: string) {
   app.get('/api/me/tokens', async (req, res) => {
     const me = await webUser(req);
     res.json(await all(
-      'SELECT id, name, created_at AS "createdAt", last_used AS "lastUsed" FROM api_tokens WHERE user_id = $1 ORDER BY id', me.id));
+      'SELECT id, name, created_at::float8 AS "createdAt", last_used::float8 AS "lastUsed" FROM api_tokens WHERE user_id = $1 ORDER BY id', me.id));
   });
 
   app.post('/api/me/tokens', async (req, res) => {
