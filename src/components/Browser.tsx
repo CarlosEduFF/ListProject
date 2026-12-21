@@ -261,7 +261,7 @@ export function Browser({ list, reload }: Props) {
   } else {
     body = (
       <p className="empty">
-        {reload ? 'Crie o primeiro tópico, como Animes, Filmes ou Livros, para começar a adicionar obras.' : 'Esta lista ainda não tem tópicos.'}
+        {reload ? 'Crie o primeiro tópico, como Animes, Filmes, Livros ou Jogos, para começar a adicionar obras.' : 'Esta lista ainda não tem tópicos.'}
       </p>
     );
   }

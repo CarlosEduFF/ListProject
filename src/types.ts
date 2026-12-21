@@ -7,8 +7,13 @@ export const STATUS_LABEL: Record<Status, string> = {
   none: 'Não assistido',
 };
 
-/** Palavras da tela conforme o tópico: mangá e livro se lê, o resto se assiste. */
+/** Palavras da tela conforme o tópico: jogo se joga, mangá e livro se lê, o resto se assiste. */
 export function wording(topic = '') {
+  if (/jogo|game|play ?station|\bps[1-5]\b|xbox|nintendo|switch|steam/i.test(topic))
+    return {
+      status: { done: 'Joguei', doing: 'Jogando', want: 'Vou jogar', none: 'Não joguei' } as Record<Status, string>,
+      done: 'jogados', seen: 'jogado', unseen: 'não jogado', episode: 'Fase', episodes: 'Fases', short: 'fases',
+    };
   return /mang[aá]|manhwa|manhua|livro|novel|quadrinho|\bhqs?\b|comic/i.test(topic)
     ? {
         status: { done: 'Lido', doing: 'Lendo', want: 'Vou ler', none: 'Não lido' } as Record<Status, string>,
