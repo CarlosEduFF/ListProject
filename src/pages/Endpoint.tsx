@@ -76,7 +76,7 @@ Autenticação: cabeçalho "Authorization: Bearer ${key}"
 
 Para adicionar ou atualizar uma obra: POST ${origin}/api/works com JSON:
 - list (obrigatório): nome da lista. Criada se não existir.
-- topic: nome do tópico, ex. "Animes" ou "Mangás" (padrão "Geral"). Criado se não existir.
+- topic: nome do tópico, ex. "Animes", "Mangás" ou "Jogos" (padrão "Geral"). Criado se não existir.
 - title (obrigatório): nome da obra.
 - status: "done" (assistido/lido), "doing" (em andamento), "want" (quero ver) ou "none".
 - year, synopsis, imageUrl (link http da capa), tags (lista de textos), fav (true/false), ongoing (true se ainda está saindo).

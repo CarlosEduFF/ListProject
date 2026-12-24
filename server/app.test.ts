@@ -306,6 +306,8 @@ test('chave de API: criar obra pelo nome, atualizar e exportar', async () => {
   assert.equal((await eva('POST', '/me/tokens', { name: '' })).status, 400);
   const { token, id: tokenId } = (await eva('POST', '/me/tokens', { name: 'Minha IA' })).body;
   assert.match(token, /^est_[a-f0-9]{48}$/);
+  const [listed] = (await eva('GET', '/me/tokens')).body;
+  assert.ok(Number.isFinite(new Date(listed.createdAt).getTime())); // datas chegam como número, não texto
   assert.equal(JSON.stringify((await eva('GET', '/me/tokens')).body).includes(token), false); // a chave não volta a aparecer
 
   const bot = async (method: string, path: string, body?: object, key = token) => {
