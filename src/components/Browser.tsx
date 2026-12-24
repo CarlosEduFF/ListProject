@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { BackButton } from './BackButton.tsx';
+import { startDrag } from '../drag.ts';
 import { byParent, effectiveStatus, isOngoing, leaves } from '../tree.ts';
 import { wording, type ListDetail, type Status, type Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
@@ -35,9 +36,11 @@ export function Browser({ list, reload }: Props) {
   const [onlyOngoing, setOnlyOngoing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [placing, setPlacing] = useState<{ work: Work; mode: 'copy' | 'move' } | null>(null);
+  // a ordem recém-arrastada aparece na hora, antes de o servidor responder
+  const [reordered, setReordered] = useState<Work[] | null>(null);
   const navigate = useNavigate();
 
-  const tree = byParent(list.works);
+  const tree = byParent(reordered ?? list.works);
   const open = list.works.find((w) => w.id === Number(params.get('obra')));
   const topic = list.topics.find((t) => t.id === (open?.topicId ?? Number(params.get('topico')))) ?? list.topics[0];
   const words = wording(topic?.name);
@@ -102,9 +105,28 @@ export function Browser({ list, reload }: Props) {
     act(() => api('DELETE', `/works/${work.id}`));
   }
 
+  /** Põe a obra arrastada antes ou depois da outra; em outro grupo, ela passa a ser dele. */
+  function reorder(draggedId: number, targetId: number, after: boolean) {
+    const all = reordered ?? list.works;
+    const dragged = all.find((w) => w.id === draggedId);
+    if (!dragged) return;
+    const siblings = all.filter((w) => w.topicId === dragged.topicId && w.parentId === dragged.parentId);
+    // grupo por grupo, como na tela, para mover uma obra não trocar os grupos de lugar
+    const ordered = [...new Set(siblings.map((w) => w.section))].flatMap((s) => siblings.filter((w) => w.section === s));
+    const next = ordered.filter((w) => w !== dragged);
+    const target = next.find((w) => w.id === targetId);
+    if (!target) return;
+    next.splice(next.indexOf(target) + (after ? 1 : 0), 0, { ...dragged, section: target.section });
+    setReordered([...all.filter((w) => !siblings.includes(w)), ...next]);
+    act(() => api('POST', `/topics/${dragged.topicId}/order`, {
+      parentId: dragged.parentId, ids: next.map((w) => w.id), id: dragged.id, section: target.section,
+    })).finally(() => setReordered(null));
+  }
+
   const grid = (works: Work[]) => (
     <ul className="grid">
-      {works.map((w) => <WorkCard key={w.id} work={w} tree={tree} words={words} onOpen={show} onToggle={toggle} onFav={favorite} />)}
+      {works.map((w) => <WorkCard key={w.id} work={w} tree={tree} words={words} onOpen={show} onToggle={toggle} onFav={favorite}
+        onDrag={reload && ((e) => startDrag(e, reorder))} />)}
     </ul>
   );
 

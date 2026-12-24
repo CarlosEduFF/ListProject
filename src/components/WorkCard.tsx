@@ -1,3 +1,4 @@
+import type { PointerEvent } from 'react';
 import { effectiveStatus, isOngoing, leaves, seenEpisodes, type Children } from '../tree.ts';
 import type { Wording, Work } from '../types.ts';
 import { Cover } from './Cover.tsx';
@@ -11,12 +12,14 @@ interface Props {
   onOpen: (work: Work) => void;
   onToggle?: (work: Work) => void;
   onFav?: (work: Work) => void;
+  /** presente = o card pode ser arrastado para outra posição */
+  onDrag?: (e: PointerEvent<HTMLElement>) => void;
 }
 
 /** Tags de idioma viram o selo curto embaixo do botão de visto. */
 const LANGUAGE: Record<string, string> = { Dublado: 'Dub', Legendado: 'Leg' };
 
-export function WorkCard({ work, tree, words, onOpen, onToggle, onFav }: Props) {
+export function WorkCard({ work, tree, words, onOpen, onToggle, onFav, onDrag }: Props) {
   const status = effectiveStatus(work, tree);
   const isSet = tree.has(work.id);
   const items = leaves(work, tree);
@@ -25,7 +28,8 @@ export function WorkCard({ work, tree, words, onOpen, onToggle, onFav }: Props) 
   const episodes = !isSet && work.showEps && work.epFirst !== null && work.epLast !== null
     ? `${seenEpisodes(work).size}/${work.epLast - work.epFirst + 1} ${words.short}` : null;
   return (
-    <li className={`card ${status}`}>
+    <li className={`card ${status}${onDrag ? ' movable' : ''}`} data-id={work.id} onPointerDown={onDrag}
+      onDragStart={onDrag && ((e) => e.preventDefault())}>
       <div className="art">
         <button className="card-open" onClick={() => onOpen(work)} aria-label={`Abrir ${work.title}`}>
           <Cover src={work.imageUrl} title={work.title} />

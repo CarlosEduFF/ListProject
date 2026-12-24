@@ -146,7 +146,7 @@ export function createApp(db: Db, distDir?: string) {
       `SELECT w.id, w.topic_id AS "topicId", w.parent_id AS "parentId", w.section, w.title, w.year,
               w.image_url AS "imageUrl", w.synopsis, w.status, w.tags, w.fav, w.is_public AS "isPublic", w.ongoing,
               w.ep_first AS "epFirst", w.ep_last AS "epLast", w.ep_seen AS "epSeen", w.show_eps AS "showEps"
-       FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = $1 ORDER BY w.id`, listId);
+       FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = $1 ORDER BY w.position, w.id`, listId);
     return { topics, works: rows.map((w) => ({ ...w, tags: JSON.parse(w.tags) as string[], epSeen: JSON.parse(w.epSeen) as number[] })) };
   }
 
@@ -409,7 +409,7 @@ export function createApp(db: Db, distDir?: string) {
               (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
               s.total, s.done,
               ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
-                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.id LIMIT 6) AS covers
+                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.position, w.id LIMIT 6) AS covers
        FROM lists l
        CROSS JOIN LATERAL (
          SELECT COUNT(*)::int AS total, (COUNT(*) FILTER (WHERE w.status = 'done'))::int AS done
@@ -481,6 +481,25 @@ export function createApp(db: Db, distDir?: string) {
     const to = text(req.body.to, 'grupo', 60, false);
     await run('UPDATE works SET section = $1 WHERE topic_id = $2 AND parent_id IS NOT DISTINCT FROM $3::int AND section = $4',
       to, topic.id, parentId, from);
+    res.status(204).end();
+  });
+
+  /** Grava a ordem arrastada entre obras irmãs; a arrastada pode ter mudado de grupo. */
+  app.post('/api/topics/:id/order', async (req, res) => {
+    const topic = await ownTopic(req, req.params.id);
+    const parentId = req.body.parentId == null ? null : toId(req.body.parentId);
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.map(toId) : [];
+    const moved = toId(req.body.id);
+    const section = text(req.body.section, 'grupo', 60, false);
+    await db.tx(async (q) => {
+      // só as obras deste tópico e deste conjunto mudam, mesmo que venham outros ids
+      await q.query(
+        `UPDATE works SET position = x.n::int FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY AS x(id, n)
+         WHERE works.id = x.id::int AND works.topic_id = $2 AND works.parent_id IS NOT DISTINCT FROM $3::int`,
+        [JSON.stringify(ids), topic.id, parentId]);
+      if (moved) await q.query('UPDATE works SET section = $1 WHERE id = $2 AND topic_id = $3 AND parent_id IS NOT DISTINCT FROM $4::int',
+        [section, moved, topic.id, parentId]);
+    });
     res.status(204).end();
   });
 
@@ -611,7 +630,7 @@ export function createApp(db: Db, distDir?: string) {
       for (const w of works)
         await q.query('UPDATE works SET topic_id = $1, tags = $2 WHERE id = $3',
           [to.topicId, JSON.stringify(withAudio(w.tags, to.audio, w.id === root.id)), w.id]);
-      await q.query('UPDATE works SET parent_id = $1, section = $2 WHERE id = $3', [to.parentId, to.section, root.id]);
+      await q.query('UPDATE works SET parent_id = $1, section = $2, position = NULL WHERE id = $3', [to.parentId, to.section, root.id]);
     });
     res.json({ id: root.id });
   });
@@ -630,7 +649,7 @@ export function createApp(db: Db, distDir?: string) {
     const term = text(req.query.q, 'busca', 100, false).replace(/[\\%_]/g, '\\$&');
     const rows = await all<{ tags: string }>(
       `SELECT w.id, w.title, w.year, w.image_url AS "imageUrl", w.synopsis, w.tags, t.name AS topic, u.name AS owner,
-              ARRAY(SELECT c.title FROM works c WHERE c.parent_id = w.id ORDER BY c.id) AS inside
+              ARRAY(SELECT c.title FROM works c WHERE c.parent_id = w.id ORDER BY c.position, c.id) AS inside
        FROM works w JOIN topics t ON t.id = w.topic_id JOIN lists l ON l.id = t.list_id JOIN users u ON u.id = l.user_id
        WHERE w.is_public AND l.user_id <> $1 AND w.title ILIKE $2
        ORDER BY w.id DESC LIMIT 60`, me.id, `%${term}%`);
@@ -656,7 +675,7 @@ export function createApp(db: Db, distDir?: string) {
       `SELECT l.id, l.title, u.name AS owner,
               (SELECT COUNT(*) FROM works w JOIN topics t ON t.id = w.topic_id WHERE t.list_id = l.id AND w.parent_id IS NULL)::int AS works,
               ARRAY(SELECT w.image_url FROM works w JOIN topics t ON t.id = w.topic_id
-                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.id LIMIT 6) AS covers
+                    WHERE t.list_id = l.id AND w.parent_id IS NULL AND w.image_url <> '' ORDER BY w.position, w.id LIMIT 6) AS covers
        FROM lists l JOIN users u ON u.id = l.user_id
        WHERE l.is_public AND l.user_id <> $1 AND l.title ILIKE $2
        ORDER BY l.id DESC LIMIT 30`, me.id, `%${term}%`));
