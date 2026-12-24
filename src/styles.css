@@ -163,6 +163,12 @@ label > input, label > select, label > textarea, .password input { font-weight: 
 .chips b { color: var(--muted); font-weight: 400; }
 .chips + .meter { margin-left: auto; }
 
+/* ---------- lista secreta ---------- */
+.vault-link { display: inline-flex; align-items: center; gap: .4rem; margin-top: .75rem; }
+main.vault { max-width: 30rem; }
+.vault form { display: grid; gap: .8rem; margin-top: 1rem; }
+.vault-code { padding: 1rem; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); font: 700 1.15rem/1.6 ui-monospace, monospace; text-align: center; overflow-wrap: anywhere; user-select: all; }
+
 /* ---------- cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.75rem 1.1rem; margin-top: 1.25rem; }
 .card { display: flex; flex-direction: column; gap: .3rem; max-width: 15rem; }

@@ -371,3 +371,23 @@ test('ordem arrastada das obras', async (t) => {
   assert.equal((await eli('POST', `/topics/${topic}/order`, { ids: [a, b, c] })).status, 404);
   assert.equal(await titles(), 'CABD');
 });
+
+test('lista secreta: só o dono pelo navegador, sem sobrescrever versão nova', async (t) => {
+  const own = createApp(db).listen(0);
+  t.after(() => own.close());
+  const url = () => `http://localhost:${(own.address() as AddressInfo).port}/api`;
+  const [dono, outro] = [client(url), client(url)];
+  await dono('POST', '/auth/register', { name: 'F', email: 'cofre@ex.com', password: 'primeira123', word: 'Abacaxi Azul' });
+  await outro('POST', '/auth/register', { name: 'G', email: 'curioso@ex.com', password: 'primeira123', word: 'Abacaxi Azul' });
+  const vault = { version: 0, header: { v: 1 }, data: 'AAAAAAAAAAAAAAAA.c2VncmVkbw==' };
+  assert.equal((await dono('PUT', '/me/vault', vault)).body.version, 1);
+  assert.equal((await dono('PUT', '/me/vault', vault)).status, 409);
+  assert.equal((await dono('PUT', '/me/vault', { ...vault, version: 1 })).body.version, 2);
+  assert.equal((await dono('PUT', '/me/vault', { ...vault, version: 1 })).status, 409);
+  assert.equal((await outro('GET', '/me/vault')).body, null);
+  const { token } = (await dono('POST', '/me/tokens', { name: 'robô' })).body;
+  assert.equal((await fetch(url() + '/me/vault', { headers: { authorization: `Bearer ${token}` } })).status, 401);
+  assert.equal((await dono('DELETE', '/me/vault', { password: 'errada000' })).status, 403);
+  assert.equal((await dono('DELETE', '/me/vault', { password: 'primeira123' })).status, 204);
+  assert.equal((await dono('GET', '/me/vault')).body, null);
+});

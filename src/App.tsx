@@ -10,6 +10,7 @@ import { Endpoint } from './pages/Endpoint.tsx';
 import { Explore } from './pages/Explore.tsx';
 import { Home } from './pages/Home.tsx';
 import { List } from './pages/List.tsx';
+import { Secret } from './pages/Secret.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Shared } from './pages/Shared.tsx';
 import { applyTheme, NO_THEME, type Theme } from './theme.ts';
@@ -67,6 +68,7 @@ export function App() {
         <Route path="/explorar" element={user ? <Explore /> : <Navigate to="/" />} />
         <Route path="/explorar/listas/:id" element={user ? <Shared user={user} /> : <Navigate to="/" />} />
         <Route path="/listas/:id" element={user ? <List /> : <Navigate to="/" />} />
+        <Route path="/secreta" element={user ? <Secret /> : <Navigate to="/" />} />
         <Route path="/c/:token" element={<Shared user={user} />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>

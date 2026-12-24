@@ -30,6 +30,10 @@ O plano grátis do Render hiberna quando fica sem acesso; a primeira visita depo
 - Na lista, menu **⋯ > Exportar em Word** (com capa e as capas das obras) ou **Exportar em JSON**.
 - Aba **Endpoint**: cria chaves de API e mostra como uma IA ou script adiciona obras (`POST /api/works`, tudo pelo nome da lista e do tópico). A descrição OpenAPI fica em `/api/openapi.json`.
 
+## Lista secreta
+
+Cada conta pode ter uma, em *Minhas listas > Lista secreta*. O conteúdo é cifrado no navegador (AES-256) e o banco guarda só o bloco cifrado. Ela tem senha própria e um código de recuperação mostrado uma única vez; sem os dois, não há como recuperar. Não tem compartilhamento, publicação, API nem exportação.
+
 ## Recuperação de senha
 
 Sem e-mail: cada pessoa define uma palavra secreta ao criar a conta (ou em *Minha conta*). Em *Esqueci minha senha* ela informa o e-mail, a palavra e a senha nova. Quem perder a senha e a palavra não recupera a conta sozinho.

@@ -39,6 +39,8 @@ export function Browser({ list, reload }: Props) {
   // a ordem recém-arrastada aparece na hora, antes de o servidor responder
   const [reordered, setReordered] = useState<Work[] | null>(null);
   const navigate = useNavigate();
+  // a lista secreta não publica nem sai do lugar
+  const secret = list.id < 0;
 
   const tree = byParent(reordered ?? list.works);
   const open = list.works.find((w) => w.id === Number(params.get('obra')));
@@ -189,9 +191,11 @@ export function Browser({ list, reload }: Props) {
               </button>
               <button onClick={() => setPlacing({ work: open, mode: 'copy' })}>Copiar para...</button>
               <button onClick={() => setPlacing({ work: open, mode: 'move' })}>Mover para...</button>
-              <button onClick={() => act(() => api('PATCH', `/works/${open.id}`, { isPublic: !open.isPublic }))}>
-                {open.isPublic ? 'Tornar privado' : 'Tornar público'}
-              </button>
+              {!secret && (
+                <button onClick={() => act(() => api('PATCH', `/works/${open.id}`, { isPublic: !open.isPublic }))}>
+                  {open.isPublic ? 'Tornar privado' : 'Tornar público'}
+                </button>
+              )}
               {withEpisodes.length > 0 && (
                 <button onClick={() => act(() => api('POST', `/works/${open.id}/show-episodes`, { show: !showing }))}>
                   {`${showing ? 'Ocultar' : 'Mostrar'} ${words.episodes.toLowerCase()}`}
@@ -251,7 +255,7 @@ export function Browser({ list, reload }: Props) {
               <button className="primary push" onClick={() => setForm({ work: null, parent: null })}><Icon name="plus" />Adicionar obra</button>
               <Menu label="Opções do tópico" className="icon" button={<Icon name="more" />}>
                 <button onClick={renameTopic}>Renomear tópico</button>
-                <button onClick={() => setMoving(true)}>Mover para outra lista</button>
+                {!secret && <button onClick={() => setMoving(true)}>Mover para outra lista</button>}
                 <button className="danger" onClick={removeTopic}>Excluir tópico</button>
               </Menu>
             </>
@@ -317,8 +321,10 @@ export function Browser({ list, reload }: Props) {
         <PlaceWork list={list} {...placing} onClose={() => setPlacing(null)}
           onDone={async (listId, workId) => {
             setPlacing(null);
-            if (listId === list.id) await reload?.();
-            navigate(`/listas/${listId}?obra=${workId}`);
+            if (listId === list.id) {
+              await reload?.();
+              setParams({ obra: String(workId) });
+            } else navigate(`/listas/${listId}?obra=${workId}`);
             window.scrollTo(0, 0);
           }} />
       )}

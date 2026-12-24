@@ -80,6 +80,13 @@ const SCHEMA = `
     created_at BIGINT NOT NULL,
     last_used BIGINT
   );
+  -- lista secreta: cifrada no navegador; aqui não há nada legível
+  CREATE TABLE IF NOT EXISTS vaults (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    header TEXT NOT NULL,
+    data TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
+  );
   CREATE INDEX IF NOT EXISTS lists_user ON lists(user_id);
   CREATE INDEX IF NOT EXISTS topics_list ON topics(list_id);
   CREATE INDEX IF NOT EXISTS works_topic ON works(topic_id);
