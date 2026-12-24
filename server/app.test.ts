@@ -345,3 +345,29 @@ test('chave de API: criar obra pelo nome, atualizar e exportar', async () => {
   assert.equal((await bot('GET', '/lists')).status, 401);
   assert.equal((await fetch(base + '/openapi.json')).status, 200);
 });
+
+test('ordem arrastada das obras', async (t) => {
+  // servidor próprio: os cadastros dos outros testes já gastaram o limite por IP
+  const own = createApp(db).listen(0);
+  t.after(() => own.close());
+  const url = () => `http://localhost:${(own.address() as AddressInfo).port}/api`;
+  const dani = client(url);
+  await dani('POST', '/auth/register', { name: 'Dani', email: 'ordem@ex.com', password: 'primeira123', word: 'Abacaxi Azul' });
+  const list = (await dani('POST', '/lists', { title: 'Ordem' })).body.id;
+  const topic = (await dani('POST', `/lists/${list}/topics`, { name: 'Filmes' })).body.id;
+  const add = async (title: string) => (await dani('POST', `/topics/${topic}/works`, { title })).body.id as number;
+  const [a, b, c] = [await add('A'), await add('B'), await add('C')];
+  const works = async () => (await dani('GET', `/lists/${list}`)).body.works as { title: string; section: string }[];
+  const titles = async () => (await works()).map((w) => w.title).join('');
+
+  assert.equal((await dani('POST', `/topics/${topic}/order`, { ids: [c, a, b], id: c, section: 'Novo' })).status, 204);
+  assert.equal(await titles(), 'CAB');
+  assert.equal((await works())[0].section, 'Novo');
+  await add('D'); // o que chega depois vai para o fim
+  assert.equal(await titles(), 'CABD');
+
+  const eli = client(url);
+  await eli('POST', '/auth/register', { name: 'Eli', email: 'intruso@ex.com', password: 'primeira123', word: 'Abacaxi Azul' });
+  assert.equal((await eli('POST', `/topics/${topic}/order`, { ids: [a, b, c] })).status, 404);
+  assert.equal(await titles(), 'CABD');
+});

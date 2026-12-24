@@ -166,6 +166,12 @@ label > input, label > select, label > textarea, .password input { font-weight: 
 /* ---------- cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 1.75rem 1.1rem; margin-top: 1.25rem; }
 .card { display: flex; flex-direction: column; gap: .3rem; max-width: 15rem; }
+.card.movable { position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.card.dragging { z-index: 4; opacity: .85; pointer-events: none; cursor: grabbing; }
+.card.dragging .art { box-shadow: 0 16px 36px rgb(5 10 25 / .4); }
+.card.drop-before::before, .card.drop-after::after { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: 99px; background: var(--accent); }
+.card.drop-before::before { left: -.7rem; }
+.card.drop-after::after { right: -.7rem; }
 .art { position: relative; border-radius: 12px; overflow: hidden; background: var(--raised); }
 .card-open { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; }
 .card-open:focus-visible { outline-offset: -3px; }
