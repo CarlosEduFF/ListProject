@@ -1,4 +1,13 @@
-export async function api<T = null>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object): Promise<T> {
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/** Responde no lugar do servidor; sem resposta (undefined), o pedido segue normalmente. */
+type Local = (method: Method, path: string, body?: object) => Promise<unknown> | undefined;
+
+let local: Local | null = null;
+export const intercept = (next: Local | null) => { local = next; };
+
+export async function api<T = null>(method: Method, path: string, body?: object): Promise<T> {
+  const answer = local?.(method, path, body);
+  if (answer) return answer as Promise<T>;
   let res: Response;
   try {
     res = await fetch('/api' + path, {

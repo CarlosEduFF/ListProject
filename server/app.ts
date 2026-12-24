@@ -99,6 +99,7 @@ export function createApp(db: Db, distDir?: string) {
   const app = express();
   // a imagem de fundo vem reduzida pelo navegador, mas ainda passa do limite das outras rotas
   app.use('/api/me/theme', express.json({ limit: '1mb' }));
+  app.use('/api/me/vault', express.json({ limit: '6mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   // atrás do proxy da hospedagem, o IP do visitante vem no cabeçalho
@@ -296,6 +297,41 @@ export function createApp(db: Db, distDir?: string) {
     if (!checkPassword(String(req.body.current ?? ''), u.salt, u.pass_hash)) throw new HttpError(403, 'A senha atual está incorreta.');
     await setPassword(me.id, next);
     await startSession(db, res, me.id); // este aparelho continua conectado
+    res.status(204).end();
+  });
+
+  /* ---------- lista secreta ---------- */
+
+  // o conteúdo chega já cifrado pelo navegador; o servidor só guarda, e chave de API não alcança
+  app.get('/api/me/vault', async (req, res) => {
+    const me = await webUser(req);
+    const found = await one<{ version: number; header: string; data: string }>(
+      'SELECT version, header, data FROM vaults WHERE user_id = $1', me.id);
+    res.json(found ? { ...found, header: JSON.parse(found.header) } : null);
+  });
+
+  app.put('/api/me/vault', async (req, res) => {
+    const me = await webUser(req);
+    const version = Number(req.body.version);
+    const header = JSON.stringify(req.body.header ?? null);
+    const data = String(req.body.data ?? '');
+    if (!Number.isInteger(version) || version < 0 || header.length > 2000 || !/^[a-z0-9+/=]{16}\.[a-z0-9+/=]+$/i.test(data))
+      throw new HttpError(400, 'Conteúdo da lista secreta inválido.');
+    if (data.length > 5_000_000) throw new HttpError(400, 'A lista secreta ficou grande demais.');
+    // a versão impede que um aparelho desatualizado apague o que outro gravou
+    const saved = version === 0
+      ? await one('INSERT INTO vaults (user_id, header, data) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING version', me.id, header, data)
+      : await one('UPDATE vaults SET header = $1, data = $2, version = version + 1 WHERE user_id = $3 AND version = $4 RETURNING version', header, data, me.id, version);
+    if (!saved) throw new HttpError(409, 'A lista secreta mudou em outra aba ou aparelho. Tranque e abra de novo.');
+    res.json(saved);
+  });
+
+  app.delete('/api/me/vault', async (req, res) => {
+    limit(req);
+    const me = await webUser(req);
+    const u = (await one<{ pass_hash: string; salt: string }>('SELECT pass_hash, salt FROM users WHERE id = $1', me.id))!;
+    if (!checkPassword(String(req.body.password ?? ''), u.salt, u.pass_hash)) throw new HttpError(403, 'A senha da conta está incorreta.');
+    await run('DELETE FROM vaults WHERE user_id = $1', me.id);
     res.status(204).end();
   });
 

@@ -34,6 +34,7 @@ export function Home() {
           <button className="primary"><Icon name="plus" />Criar lista</button>
         </form>
       </div>
+      <Link to="/secreta" className="vault-link"><Icon name="eyeOff" />Lista secreta</Link>
       {error && <p className="error" role="alert">{error}</p>}
       {!lists && !error && <p className="muted">Carregando...</p>}
       {lists?.length === 0 && <p className="empty">Você ainda não tem listas. Dê um nome à primeira acima.</p>}
